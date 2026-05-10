@@ -1,0 +1,272 @@
+# ROADMAP.md
+
+> This file controls phase progression. Claude Code must not advance to the next phase until the current phase exit gate is satisfied and recorded here.
+
+## 0. Current Phase
+
+**Phase 0 — Desktop shell and local runtime loop**
+
+Goal:
+
+```text
+Prove the zero-barrier desktop architecture:
+Tauri + React frontend + Python FastAPI sidecar + user data directory + health check + logging + minimal packaging smoke.
+```
+
+## 1. Phase Progression Rules
+
+Claude Code may continue inside the current phase if:
+
+- the next task is listed in this file;
+- the task does not violate `PROJECT_BASELINE.md` MVP boundaries;
+- the task has a clear acceptance gate;
+- the task can update `PROJECT_MAP.md` afterward.
+
+Claude Code must stop and request human review if:
+
+- it wants to enter the next Phase;
+- phase gates are incomplete;
+- tests fail repeatedly;
+- the task requires a broad architectural change;
+- new dependencies significantly expand scope;
+- the implementation would cross product boundaries.
+
+## 2. Phase 0 — Desktop Shell and Local Runtime Loop
+
+### Objective
+
+Create a minimal app skeleton proving that the frontend, Tauri shell, Python sidecar, user data directory, logs, and health checks can work together.
+
+### Required Deliverables
+
+- Tauri app launches a React home page.
+- Home page shows a placeholder penguin pet and backend status.
+- Python FastAPI sidecar exposes:
+  - `GET /api/health/live`
+  - `GET /api/health/ready`
+  - `GET /api/config/status`
+- Tauri can start/stop the backend sidecar in dev mode or has a documented fallback for Phase 0.
+- User data directory is initialized through the backend path resolver.
+- Logs are written under the configured user data directory.
+- Frontend displays ready/unready/error states with user-friendly text.
+- Basic test/smoke commands are documented and runnable.
+- `PROJECT_MAP.md`, `CONFIG_REGISTRY.md`, and `QUALITY_GATES.md` are updated.
+
+### Phase 0 Task Queue
+
+| ID | Task | Scope | Acceptance | Status |
+|---|---|---|---|---|
+| P0-T1 | Initialize repository skeleton | frontend/backend/tauri dirs, package config | app directories exist, commands documented | not started |
+| P0-T2 | Implement backend health/config skeleton | FastAPI, config, paths, logging | health endpoints return expected JSON | not started |
+| P0-T3 | Implement React home pet shell | frontend page, API client | UI shows backend status | not started |
+| P0-T4 | Implement Tauri sidecar dev loop | Tauri commands/process manager | sidecar can be started or documented workaround exists | not started |
+| P0-T5 | Add tests and smoke scripts | backend tests, frontend tests, smoke docs | targeted tests pass or failures documented | not started |
+| P0-T6 | Phase 0 review and map update | docs/reviews | review passes or blockers listed | not started |
+
+### Phase 0 Exit Gate
+
+Phase 0 is complete only if all are true:
+
+```text
+- Dev mode can start frontend.
+- Backend can start and respond to /api/health/live.
+- /api/health/ready verifies user data dir and log path readiness.
+- Frontend displays backend ready/unready/error state.
+- User data dir is not hardcoded outside the path resolver.
+- Logs do not expose secrets.
+- Relevant backend/frontend smoke tests pass or limitations are documented.
+- PROJECT_MAP.md reflects the actual implemented structure.
+- CONFIG_REGISTRY.md lists all runtime config keys used.
+- CHANGELOG_AGENT.md records the completed work.
+```
+
+### Phase 0 Forbidden Work
+
+```text
+No PDF import.
+No LLM calls.
+No provider key storage beyond placeholder UI if explicitly planned.
+No database schema unless needed for health/config smoke.
+No ChromaDB.
+No MCP.
+No Skill system.
+No complex Agent engine.
+No advanced pet animation.
+```
+
+## 3. Phase 1 — PDF Import, Parse, and Document Library
+
+### Objective
+
+Allow the user to import PDFs, store raw files, parse text with page references, create chunks, and view documents.
+
+### Required Deliverables
+
+- PDF drag/drop and file picker import.
+- Raw PDF saved to user data directory.
+- Document and DocumentVersion persisted.
+- File checksum computed.
+- PyMuPDF text extraction.
+- Chunks generated with page ranges and token estimates.
+- Document list and detail page.
+- Basic search by title/file name/text metadata.
+- Friendly parse failure UI.
+
+### Exit Gate
+
+```text
+- Import 5 sample PDFs.
+- At least 4 produce non-empty extracted text.
+- Document list displays title or filename.
+- Document detail shows metadata and parse summary.
+- Delete document does not corrupt other documents.
+- Tests cover import, checksum, parse failure, and list/detail API.
+```
+
+### Forbidden Work
+
+```text
+No complex OCR.
+No self-developed visual parser.
+No deep reading report.
+No global RAG.
+```
+
+## 4. Phase 2 — Provider Configuration and Quick Summary
+
+### Objective
+
+Allow the user to configure an AI provider and generate a schema-validated quick summary.
+
+### Required Deliverables
+
+- Provider settings UI.
+- API key storage strategy.
+- Provider test connection.
+- LiteLLM backend adapter.
+- QuickSummary schema.
+- Friendly provider failure messages.
+- Minimal token/latency diagnostics hidden from normal UI.
+
+### Exit Gate
+
+```text
+- Invalid API key shows clear failure.
+- Valid API key completes test call.
+- A parsed PDF can generate quick summary.
+- Quick summary JSON passes schema validation.
+- Failure does not freeze UI.
+```
+
+### Forbidden Work
+
+```text
+No multi-step autonomous Agent.
+No automatic external search.
+No global QA.
+```
+
+## 5. Phase 3 — Evidence Layer and Deep Reading Report
+
+### Objective
+
+Generate trustworthy, evidence-grounded reading reports.
+
+### Required Deliverables
+
+- Context pack builder.
+- Claim extraction.
+- EvidenceRef binding.
+- ReadingReport schema.
+- Pet narration generation.
+- Full report page.
+- Claim → excerpt/page interaction.
+- Confidence label display.
+- Hidden developer trace panel.
+
+### Exit Gate
+
+```text
+- direct_fact claims all have evidence_refs.
+- Strong factual claims without evidence are not shown as verified.
+- Report distinguishes Verified / AI Generated / External / Uncertain.
+- User can inspect claim source excerpt/page.
+- 3 sample papers produce human-acceptable reports.
+```
+
+### Forbidden Work
+
+```text
+No complex Skill loop.
+No knowledge graph.
+No Related Work generator.
+```
+
+## 6. Phase 4 — Ask This Paper and Basic Project Archive
+
+### Objective
+
+Enable grounded single-paper questions and basic project organization.
+
+### Required Deliverables
+
+- Ask This Paper chat.
+- Current-document chunk retrieval.
+- Evidence-cited answers.
+- Unknown answer when evidence is insufficient.
+- Project create/list/detail.
+- Add/remove document to/from project.
+- Lightweight archive suggestion.
+
+### Exit Gate
+
+```text
+- Ask answers do not cite nonexistent pages.
+- Empty retrieval does not produce fabricated facts.
+- User can create project and archive document.
+- Project page shows associated documents.
+```
+
+### Forbidden Work
+
+```text
+No cross-project global QA.
+No autonomous high-risk writes.
+```
+
+## 7. Phase 5 — Pet Experience and Internal MVP
+
+### Objective
+
+Make the product pleasant and usable for internal testing.
+
+### Required Deliverables
+
+- Basic pet animations/states.
+- Complete onboarding flow.
+- Reading progress state expression.
+- Friendly error system.
+- Feedback entry.
+- Windows installer smoke.
+
+### Exit Gate
+
+```text
+- New user completes first reading within 5 minutes.
+- Normal UI is understandable without developer panel.
+- Failures provide next-step buttons.
+- Packaged app can install, start, import, read, exit, restart, and retain data.
+```
+
+## 8. Phase 6+ Backlog
+
+Only after MVP gates are stable:
+
+1. Global library RAG.
+2. Skill Delta pending / accept / reject.
+3. Project-level synthesis.
+4. MCP external retrieval.
+5. Citation network / knowledge graph.
+6. Related Work writing assistant.
+7. Agent Scheduler.
+8. Plugin market.
