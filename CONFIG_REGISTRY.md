@@ -39,12 +39,12 @@ For Claude Code settings, use:
 
 | Key | Source | Default | Owner | Used By | Secret | Status | Notes |
 |---|---|---|---|---|---|---|---|
-| `RP_APP_ENV` | env/yaml | `dev` | `core/config.py` | app bootstrap | no | planned | `dev`, `test`, `prod` |
-| `RP_APP_DATA_DIR` | env/yaml | platform user data dir / `~/ResearchPet` | `core/config.py` + `core/paths.py` | file store, logs, sqlite | no | planned | never construct manually elsewhere |
-| `RP_BACKEND_HOST` | env/yaml | `127.0.0.1` | `core/config.py` | uvicorn/sidecar | no | planned | local only by default |
-| `RP_BACKEND_PORT` | env/yaml | `18080` | `core/config.py` | uvicorn/sidecar/frontend | no | planned | frontend must read from runtime config/proxy |
-| `RP_LOG_LEVEL` | env/yaml | `INFO` | `core/config.py` | logging | no | planned | do not log secrets |
-| `RP_LOG_DIR` | derived | `<data_dir>/logs` | `core/paths.py` | logging | no | planned | derived path only |
+| `RP_APP_ENV` | env/yaml | `dev` | `core/config.py` | app bootstrap | no | done | `dev`, `test`, `prod` |
+| `RP_APP_DATA_DIR` | env/yaml | platform user data dir | `core/config.py` + `core/paths.py` | file store, logs, sqlite | no | done | never construct manually elsewhere |
+| `RP_BACKEND_HOST` | env/yaml | `127.0.0.1` | `core/config.py` | uvicorn/sidecar | no | done | local only by default |
+| `RP_BACKEND_PORT` | env/yaml | `18080` | `core/config.py` | uvicorn/sidecar/frontend | no | done | frontend must read from runtime config/proxy |
+| `RP_LOG_LEVEL` | env/yaml | `INFO` | `core/config.py` | logging | no | done | do not log secrets |
+| `RP_LOG_DIR` | derived | `<data_dir>/logs` | `core/paths.py` | logging | no | done | derived path only |
 | `RP_SQLITE_PATH` | derived | `<data_dir>/sqlite/research_pet.sqlite3` | `core/paths.py` | repositories | no | future | Phase 1+ |
 | `RP_RAW_DOCUMENT_DIR` | derived | `<data_dir>/raw/documents` | `core/paths.py` | document import | no | future | Phase 1+ |
 | `RP_PARSED_DIR` | derived | `<data_dir>/parsed` | `core/paths.py` | parser | no | future | Phase 1+ |
@@ -62,16 +62,16 @@ For Claude Code settings, use:
 
 | Key | Source | Default | Owner | Used By | Secret | Status | Notes |
 |---|---|---|---|---|---|---|---|
-| `VITE_API_BASE_URL` | env/dev proxy/runtime | `/api` | `src/config/api.ts` | API client | no | planned | no random hardcoded URLs |
-| `APP_DISPLAY_NAME` | constant/config | `Research Pet` | `src/config/app.ts` | UI | no | planned | stable constant |
+| `VITE_API_BASE_URL` | env/dev proxy/runtime | `/api` | `src/config/api.ts` | API client | no | done | no random hardcoded URLs |
+| `APP_DISPLAY_NAME` | constant/config | `Research Pet` | `src/config/app.ts` | UI | no | done | stable constant |
 | `DEV_SHOW_TRACE_PANEL` | env/user setting | `false` | settings store | Developer panel | no | future | hidden by default |
 
 ## 5. Tauri Config Registry
 
 | Key | Source | Default | Owner | Used By | Secret | Status | Notes |
 |---|---|---|---|---|---|---|---|
-| `tauri.bundle.identifier` | tauri config | TBD | `src-tauri/tauri.conf.json` | app bundle | no | planned | stable before release |
-| `sidecar.backend_path` | tauri config/build | dev python command or bundled exe | sidecar manager | backend lifecycle | no | planned | dev/prod split |
+| `tauri.bundle.identifier` | tauri config | `com.researchpet.app` | `src-tauri/tauri.conf.json` | app bundle | no | done | stable before release |
+| `sidecar.backend_path` | tauri config/build | dev python command or bundled exe | sidecar manager | backend lifecycle | no | done | dev: manual start; prod: bundled exe |
 | `secure_key_store` | OS keyring/Tauri plugin | OS default | Tauri command | provider secrets | yes | future | Phase 2 |
 
 ## 6. Derived Directory Layout

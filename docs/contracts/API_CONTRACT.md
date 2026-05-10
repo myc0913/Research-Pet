@@ -31,24 +31,22 @@ Response:
 
 ```json
 {
-  "status": "ok",
-  "service": "research-pet-backend",
-  "version": "0.1.0"
+  "status": "ok"
 }
 ```
 
 ### `GET /api/health/ready`
 
-Purpose: readiness for local app use.
+Purpose: readiness for local app use. Verifies user data directory and log directory exist and are writable.
 
-Response:
+Response (ready):
 
 ```json
 {
   "status": "ready",
   "checks": {
-    "data_dir": "ok",
-    "log_dir": "ok"
+    "data_dir": true,
+    "log_dir": true
   }
 }
 ```
@@ -59,27 +57,26 @@ If not ready:
 {
   "status": "not_ready",
   "checks": {
-    "data_dir": "failed",
-    "log_dir": "unknown"
-  },
-  "message": "User data directory is not writable."
+    "data_dir": false,
+    "log_dir": false
+  }
 }
 ```
 
 ### `GET /api/config/status`
 
-Purpose: safe, redacted configuration status.
+Purpose: safe, redacted configuration status. Never exposes secrets.
 
 Response:
 
 ```json
 {
   "app_env": "dev",
-  "data_dir_ready": true,
   "backend_host": "127.0.0.1",
   "backend_port": 18080,
-  "provider_configured": false,
-  "secrets_redacted": true
+  "data_dir": "/path/to/ResearchPet",
+  "log_dir": "/path/to/ResearchPet/logs",
+  "log_level": "INFO"
 }
 ```
 

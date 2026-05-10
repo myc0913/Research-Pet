@@ -1,0 +1,127 @@
+import { useEffect, useState } from "react";
+import { apiClient } from "../api/client";
+import { PetPlaceholder } from "../components/PetPlaceholder";
+import { getBackendStatusMood, type PetState } from "../features/pet/PetState";
+import { APP_CONFIG } from "../config/app";
+
+type Status = "checking" | "live" | "ready" | "error";
+
+export function HomePetPage() {
+  const [status, setStatus] = useState<Status>("checking");
+  const [petState, setPetState] = useState<PetState>({
+    mood: "loading",
+    message: "咕咕正在连接后端...",
+  });
+  const [errorDetail, setErrorDetail] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function checkBackend() {
+      try {
+        const live = await apiClient.getHealthLive();
+        if (cancelled) return;
+
+        if (live.status !== "ok") {
+          setStatus("error");
+          setPetState({ mood: "error", message: "后端返回了异常状态。" });
+          return;
+        }
+
+        setStatus("live");
+
+        const ready = await apiClient.getHealthReady();
+        if (cancelled) return;
+
+        if (ready.status === "ready") {
+          setStatus("ready");
+        }
+
+        setPetState(
+          getBackendStatusMood(
+            live.status === "ok",
+            ready.status === "ready"
+          )
+        );
+      } catch (err) {
+        if (cancelled) return;
+        setStatus("error");
+        setErrorDetail(String(err));
+        setPetState(
+          getBackendStatusMood(false, false)
+        );
+      }
+    }
+
+    checkBackend();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <div style={{ textAlign: "center", padding: "2rem" }}>
+      <h1
+        style={{
+          fontSize: "2rem",
+          fontWeight: 700,
+          marginBottom: "0.5rem",
+          color: "#c8d6e5",
+        }}
+      >
+        {APP_CONFIG.displayName}
+      </h1>
+      <p style={{ color: "#5a6f85", marginBottom: "2rem" }}>
+        你的科研小伙伴
+      </p>
+
+      <PetPlaceholder
+        state={petState.mood}
+        message={petState.message}
+      />
+
+      <div
+        style={{
+          marginTop: "2rem",
+          padding: "1rem 2rem",
+          borderRadius: 12,
+          background: "rgba(255,255,255,0.05)",
+          display: "inline-block",
+          textAlign: "left",
+          fontSize: "0.85rem",
+          color: "#6b7f95",
+        }}
+      >
+        <div>
+          后端状态:{" "}
+          <StatusBadge status={status} />
+        </div>
+        {errorDetail && (
+          <div style={{ marginTop: "0.5rem", maxWidth: 400, wordBreak: "break-all" }}>
+            详情: {errorDetail}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function StatusBadge({ status }: { status: Status }) {
+  const colorMap: Record<Status, string> = {
+    checking: "#f0ad4e",
+    live: "#5bc0de",
+    ready: "#5cb85c",
+    error: "#d9534f",
+  };
+  const labelMap: Record<Status, string> = {
+    checking: "检查中...",
+    live: "已在线",
+    ready: "就绪",
+    error: "连接失败",
+  };
+  return (
+    <span style={{ color: colorMap[status], fontWeight: 600 }}>
+      {labelMap[status]}
+    </span>
+  );
+}

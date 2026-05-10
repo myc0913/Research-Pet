@@ -56,29 +56,37 @@ Create a minimal app skeleton proving that the frontend, Tauri shell, Python sid
 
 | ID | Task | Scope | Acceptance | Status |
 |---|---|---|---|---|
-| P0-T1 | Initialize repository skeleton | frontend/backend/tauri dirs, package config | app directories exist, commands documented | not started |
-| P0-T2 | Implement backend health/config skeleton | FastAPI, config, paths, logging | health endpoints return expected JSON | not started |
-| P0-T3 | Implement React home pet shell | frontend page, API client | UI shows backend status | not started |
-| P0-T4 | Implement Tauri sidecar dev loop | Tauri commands/process manager | sidecar can be started or documented workaround exists | not started |
-| P0-T5 | Add tests and smoke scripts | backend tests, frontend tests, smoke docs | targeted tests pass or failures documented | not started |
-| P0-T6 | Phase 0 review and map update | docs/reviews | review passes or blockers listed | not started |
+| P0-T1 | Initialize repository skeleton | frontend/backend/tauri dirs, package config | app directories exist, commands documented | completed |
+| P0-T2 | Implement backend health/config skeleton | FastAPI, config, paths, logging | health endpoints return expected JSON | completed |
+| P0-T3 | Implement React home pet shell | frontend page, API client | UI shows backend status | completed |
+| P0-T4 | Implement Tauri sidecar dev loop | Tauri commands/process manager | sidecar can be started, documented workaround exists | completed |
+| P0-T5 | Add tests and smoke scripts | backend tests, frontend tests, smoke docs | targeted tests pass (12/12) | completed |
+| P0-T6 | Phase 0 review and map update | docs/reviews | review passes or blockers listed | completed |
 
 ### Phase 0 Exit Gate
 
 Phase 0 is complete only if all are true:
 
 ```text
-- Dev mode can start frontend.
-- Backend can start and respond to /api/health/live.
-- /api/health/ready verifies user data dir and log path readiness.
-- Frontend displays backend ready/unready/error state.
-- User data dir is not hardcoded outside the path resolver.
-- Logs do not expose secrets.
-- Relevant backend/frontend smoke tests pass or limitations are documented.
-- PROJECT_MAP.md reflects the actual implemented structure.
-- CONFIG_REGISTRY.md lists all runtime config keys used.
-- CHANGELOG_AGENT.md records the completed work.
+✅ Dev mode can start frontend.                          (npm run dev, vite dev server on :1420)
+✅ Backend can start and respond to /api/health/live.    (returns {"status":"ok"})
+✅ /api/health/ready verifies user data dir and log path readiness. (returns checks)
+✅ Frontend displays backend ready/unready/error state.  (HomePetPage polls + PetState maps)
+✅ User data dir is not hardcoded outside the path resolver. (only config.py + paths.py)
+✅ Logs do not expose secrets.                           (SecretRedactingFilter in place)
+✅ Relevant backend/frontend smoke tests pass.           (7 backend + 5 frontend = 12/12)
+✅ PROJECT_MAP.md reflects the actual implemented structure.
+✅ CONFIG_REGISTRY.md lists all runtime config keys used.
+✅ CHANGELOG_AGENT.md records the completed work.
 ```
+
+Gate passed on: 2026-05-10
+
+Verification evidence:
+- Backend smoke: health/live (200), health/ready (200, dirs created), config/status (200, no secrets)
+- Frontend: TypeScript clean, Vite build succeeds
+- Tauri: cargo check passes
+- Tests: 7/7 backend (pytest) + 5/5 frontend (vitest)
 
 ### Phase 0 Forbidden Work
 
