@@ -8,6 +8,8 @@ dependencies = [
     "uvicorn>=0.30",
     "pydantic>=2",
     "pydantic-settings>=2",
+    "PyMuPDF>=1.25",
+    "python-multipart>=0.0.20",
 ]
 
 [project.optional-dependencies]

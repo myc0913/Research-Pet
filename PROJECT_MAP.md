@@ -7,11 +7,11 @@
 
 | Field | Value |
 |---|---|
-| Current Phase | Phase 0 — Desktop shell and local runtime loop |
-| Current Milestone | Phase 0 accepted; installer bundle smoke follow-up |
-| Last Updated | 2026-05-10 |
-| Last Task | Final Phase 0 acceptance recorded |
-| Current Risk Level | Low: Phase 0 PASS with minor documented risks; installer bundle smoke remains as follow-up if NSIS/MSI was not fully verified |
+| Current Phase | Phase 2 — Provider configuration and quick summary (Phase 1 accepted) |
+| Current Milestone | Phase 1 manual acceptance PASS; Phase 2 not started |
+| Last Updated | 2026-05-11 |
+| Last Task | Phase 1 closeout review and parser/chunking risk documentation |
+| Current Risk Level | Low: Phase 1 manual smoke PASS; page-level chunking and non-layout extraction risks documented as non-blocking for Phase 1 |
 
 ## 1. Product Boundary Snapshot
 
@@ -113,11 +113,11 @@ Update this section after scaffolding.
 | logging | `apps/backend/research_pet/core/logging.py` | configure logs, redact secrets | user UI formatting | done |
 | health API | `apps/backend/research_pet/api/health.py` | `/api/health/live`, `/api/health/ready` | side effects beyond readiness check | done |
 | config API | `apps/backend/research_pet/api/config.py` | safe config status | expose secrets | done |
-| documents API | `apps/backend/research_pet/api/documents.py` | document endpoints | parsing implementation | future |
-| document service | `apps/backend/research_pet/services/document_service.py` | document workflows | raw SQL outside repositories | future |
-| repositories | `apps/backend/research_pet/repositories/` | SQLite/file persistence | LLM calls | future |
+| documents API | `apps/backend/research_pet/api/documents.py` | document endpoints (import, list, detail, parse, delete) | parsing implementation | done |
+| document service | `apps/backend/research_pet/services/document_service.py` | document import/parse/workflows | raw SQL outside repositories | done |
+| repositories | `apps/backend/research_pet/repositories/document_repo.py` | JSON file persistence for documents/versions/chunks | LLM calls | done |
 | providers | `apps/backend/research_pet/providers/` | LLM/external provider adapters | UI decisions | future |
-| schemas | `apps/backend/research_pet/schemas/` | Pydantic contracts | runtime side effects | future |
+| schemas | `apps/backend/research_pet/schemas/document.py` | Document, DocumentVersion, Chunk Pydantic contracts | runtime side effects | done |
 
 ## 4. Frontend Module Map
 
@@ -127,7 +127,7 @@ Update this section after scaffolding.
 | router | `apps/desktop/src/App.tsx` | route composition | direct backend fetch duplication | done |
 | API client | `apps/desktop/src/api/client.ts` | typed backend calls through centralized apiUrl helper | UI state | done |
 | config | `apps/desktop/src/config/` | frontend runtime config; dev uses Vite proxy, release uses sidecar origin | secrets | done |
-| pages | `apps/desktop/src/pages/` | route-level UI orchestration | backend assumptions | done |
+| pages | `apps/desktop/src/pages/` | route-level UI orchestration (home, library, detail) | backend assumptions | done |
 | components | `apps/desktop/src/components/` | reusable UI | data persistence | done |
 | pet UI | `apps/desktop/src/features/pet/` | pet state/visual behavior | provider logic | done |
 | stores | `apps/desktop/src/stores/` | shared UI state | direct file operations | future |
@@ -149,6 +149,12 @@ Current API contract should match `docs/contracts/API_CONTRACT.md`.
 | GET | `/api/health/live` | health API | done | returns process liveness |
 | GET | `/api/health/ready` | health API | done | checks data dir/log readiness |
 | GET | `/api/config/status` | config API | done | redacted config status |
+| POST | `/api/documents/import` | documents API | done | multipart PDF upload, returns metadata |
+| POST | `/api/documents/import-and-parse` | documents API | done | import + parse in one call |
+| GET | `/api/documents` | documents API | done | list all documents |
+| GET | `/api/documents/{document_id}` | documents API | done | document detail + text preview |
+| POST | `/api/documents/{document_id}/parse` | documents API | done | parse an imported document |
+| DELETE | `/api/documents/{document_id}` | documents API | done | delete document and raw files |
 
 ## 7. Data Flow Map
 
@@ -162,18 +168,24 @@ React HomePage
 → frontend shows ready / not ready with pet-friendly message
 ```
 
-### Future PDF Import Flow
+### PDF Import Flow (Phase 1)
 
 ```text
-User drag/drop PDF
-→ frontend import action
-→ POST /api/documents/import
-→ DocumentService
-→ FileStore copies raw file
-→ checksum computed
-→ Document / Version persisted
-→ parse task or parse call
-→ chunks generated with page refs
+User clicks upload / file picker
+→ frontend POST /api/documents/import-and-parse (multipart)
+→ DocumentService.import_pdf:
+  → validate extension + PDF magic bytes
+  → compute SHA256 + file size
+  → create Document + DocumentVersion records
+  → copy raw PDF to <data_dir>/raw/documents/<doc_id>/<ver_id>/<filename>.pdf
+→ DocumentService.parse_document:
+  → PyMuPDF opens file, checks encryption
+  → extracts text per page
+  → generates page-aware chunks (1 chunk per non-empty page)
+  → token_estimate = len(text) // 4
+  → saves chunks to JSON persistence
+  → updates document status to "parsed"
+→ frontend refreshes document list
 ```
 
 ### Future Reading Flow
@@ -188,6 +200,37 @@ DocumentVersion
 → reading report schema
 → pet narration
 → user-visible report
+```
+
+### Phase 1 Manual Acceptance (2026-05-11)
+
+Verdict: PASS.
+
+Manual acceptance summary:
+
+```text
+1. PDF import and parse work.
+2. Document save/delete work.
+3. Backend persistence survives restart.
+4. Text preview displays extracted content.
+```
+
+Known non-blocking risks:
+
+```text
+- Current chunking is page-aware/page-level and may need adaptive refinement for Phase 2/3.
+- Table/figure/layout-aware extraction is not implemented.
+- These are non-blocking because baseline Phase 1 only requires PyMuPDF text extraction
+  and chunk generation, while complex OCR and self-developed element parser are explicitly
+  out of scope.
+```
+
+Next recommendation:
+
+```text
+- Move to Phase 2 Provider + Quick Summary.
+- Before Phase 3 Evidence Layer, add adaptive chunking diagnostics and consider
+  token/section-aware chunking.
 ```
 
 ## 8. Configuration Map
@@ -615,7 +658,9 @@ Superseded by the final manual Phase 0 acceptance result recorded above: release
 - Root `.venv` currently lacks backend packages; installing into it could not be verified because package-index access was blocked.
 - `apps/backend/research_pet.egg-info/` remains tracked generated metadata and should be removed in a focused cleanup.
 - No provider configuration yet.
-- No PDF import yet.
+- PDF import implemented; uses JSON file persistence (no SQLite yet).
+- Phase 1 chunking is currently page-aware/page-level and may need adaptive diagnostics plus token/section-aware refinement before the Phase 3 Evidence Layer.
+- Table/figure/layout-aware extraction is not implemented; complex OCR and self-developed element parsing remain out of scope for Phase 1.
 - No LLM calls yet.
 - No database schema yet.
 - No Evidence Layer implementation yet.
@@ -638,3 +683,5 @@ Superseded by the final manual Phase 0 acceptance result recorded above: release
 | 2026-05-10 | Sidecar lifecycle cleanup | made stop_backend idempotent; window close and app RunEvent exit paths now stop the owned backend sidecar with a bounded wait and Windows process-tree fallback | cargo fmt --check passed; diff whitespace check passed; cargo check blocked by tauri-build access denied | rebuild/relaunch outside sandbox and verify closing the app releases port 18080 |
 | 2026-05-10 | Backend orphan process cleanup | added parent PID watchdog to packaged backend sidecar; Tauri now logs lifecycle paths, always taskkills the stored PID tree, and safely kills a verified Research Pet listener on 18080 if needed | cargo fmt --check passed; sidecar.py parse/import/watchdog checks passed; backend 7/7 pass; cargo/PyInstaller build blocked by sandbox access denied | rebuild/relaunch outside sandbox and verify three launch-close cycles leave no backend.exe and no 18080 listener |
 | 2026-05-10 | Final Phase 0 acceptance | recorded final manual acceptance: dev frontend/backend pass, release exe starts sidecar, frontend shows backend ready, health/config endpoints pass, user/log dirs resolved, repeated close cycles release backend process and port 18080 | manual release exe smoke passed outside sandbox | installer bundle smoke remains if NSIS/MSI was not fully verified |
+| 2026-05-11 | Phase 1 initial implementation | document schemas, JSON repo, import/parse service, 6 document API endpoints, frontend library/detail pages | backend 24/24 pass, frontend 10/10 pass, tsc clean | manual smoke pending; JSON→SQLite migration deferred |
+| 2026-05-11 | Phase 1 closeout review | recorded manual acceptance PASS for import/parse, save/delete, restart persistence, and text preview; documented parser/chunking risks | manual smoke accepted; prior backend 24/24, frontend 10/10, tsc clean | page-aware chunking and layout-aware extraction refinements deferred to Phase 2/3 planning |

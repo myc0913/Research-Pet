@@ -23,6 +23,7 @@ logs/
 *.sqlite3
 *.db
 *.pdf
+!apps/backend/tests/fixtures/*.pdf
 ResearchPet/
 apps/desktop/src-tauri/binaries/*.exe
 .env

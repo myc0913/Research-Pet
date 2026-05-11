@@ -16,14 +16,21 @@ class AppPaths:
     def __init__(self, data_dir: str) -> None:
         self.data_dir = Path(data_dir)
         self.log_dir = self.data_dir / "logs"
-        # Future derived paths (Phase 1+):
-        # self.sqlite_path = self.data_dir / "sqlite" / "research_pet.sqlite3"
-        # self.raw_document_dir = self.data_dir / "raw" / "documents"
+        self.sqlite_path = self.data_dir / "sqlite" / "research_pet.sqlite3"
+        self.raw_documents_dir = self.data_dir / "raw" / "documents"
+        self.parsed_dir = self.data_dir / "parsed"
+        self.chunks_dir = self.data_dir / "chunks"
 
     def ensure_directories(self) -> list[str]:
         """Create all required directories. Returns list of created paths."""
         created: list[str] = []
-        for p in [self.data_dir, self.log_dir]:
+        for p in [
+            self.data_dir,
+            self.log_dir,
+            self.raw_documents_dir,
+            self.parsed_dir,
+            self.chunks_dir,
+        ]:
             if not p.exists():
                 p.mkdir(parents=True, exist_ok=True)
                 created.append(str(p))
@@ -35,6 +42,9 @@ class AppPaths:
         for name, p in [
             ("data_dir", self.data_dir),
             ("log_dir", self.log_dir),
+            ("raw_documents_dir", self.raw_documents_dir),
+            ("parsed_dir", self.parsed_dir),
+            ("chunks_dir", self.chunks_dir),
         ]:
             exists = p.exists()
             writable = os.access(str(p), os.W_OK) if exists else os.access(str(p.parent), os.W_OK)

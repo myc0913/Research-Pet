@@ -4,13 +4,12 @@
 
 ## 0. Current Phase
 
-**Phase 0 — Desktop shell and local runtime loop**
+**Phase 2 — Provider Configuration and Quick Summary**
 
 Goal:
 
 ```text
-Prove the zero-barrier desktop architecture:
-Tauri + React frontend + Python FastAPI sidecar + user data directory + health check + logging + minimal packaging smoke.
+Configure an AI provider and generate a schema-validated quick summary from a parsed PDF.
 ```
 
 ## 1. Phase Progression Rules
@@ -129,6 +128,37 @@ Allow the user to import PDFs, store raw files, parse text with page references,
 - Document detail shows metadata and parse summary.
 - Delete document does not corrupt other documents.
 - Tests cover import, checksum, parse failure, and list/detail API.
+```
+
+Gate passed on: 2026-05-11
+
+Phase 1 manual acceptance summary:
+
+```text
+1. PDF import and parse work.
+2. Document save/delete work.
+3. Backend persistence survives restart.
+4. Text preview displays extracted content.
+```
+
+Acceptance verdict: PASS.
+
+Known non-blocking parser/chunking risks:
+
+```text
+- Current chunking is page-aware/page-level and may need adaptive refinement for Phase 2/3.
+- Table/figure/layout-aware extraction is not implemented.
+- These are non-blocking because baseline Phase 1 only requires PyMuPDF text extraction
+  and chunk generation, while complex OCR and self-developed element parser are explicitly
+  out of scope.
+```
+
+Next recommendation:
+
+```text
+- Move to Phase 2 Provider + Quick Summary.
+- Before Phase 3 Evidence Layer, add adaptive chunking diagnostics and consider
+  token/section-aware chunking.
 ```
 
 ### Forbidden Work

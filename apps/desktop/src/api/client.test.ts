@@ -24,4 +24,18 @@ describe("ApiClient", () => {
   it("builds API URLs through the centralized helper", () => {
     expect(apiUrl("/health/live")).toBe("/api/health/live");
   });
+
+  it("should have document API methods", () => {
+    expect(typeof apiClient.listDocuments).toBe("function");
+    expect(typeof apiClient.getDocument).toBe("function");
+    expect(typeof apiClient.importAndParse).toBe("function");
+    expect(typeof apiClient.parseDocument).toBe("function");
+    expect(typeof apiClient.deleteDocument).toBe("function");
+  });
+
+  it("builds document API URLs correctly", () => {
+    expect(apiUrl("/documents")).toBe("/api/documents");
+    expect(apiUrl("/documents/abc123")).toBe("/api/documents/abc123");
+    expect(apiUrl("/documents/abc123/parse")).toBe("/api/documents/abc123/parse");
+  });
 });

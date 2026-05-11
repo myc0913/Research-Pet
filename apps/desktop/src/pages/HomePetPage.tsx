@@ -6,7 +6,11 @@ import { APP_CONFIG } from "../config/app";
 
 type Status = "checking" | "live" | "ready" | "error";
 
-export function HomePetPage() {
+interface HomePetPageProps {
+  onEnterLibrary: () => void;
+}
+
+export function HomePetPage({ onEnterLibrary }: HomePetPageProps) {
   const [status, setStatus] = useState<Status>("checking");
   const [petState, setPetState] = useState<PetState>({
     mood: "loading",
@@ -77,6 +81,26 @@ export function HomePetPage() {
         state={petState.mood}
         message={petState.message}
       />
+
+      {status === "ready" && (
+        <div style={{ marginTop: "1.5rem" }}>
+          <button
+            onClick={onEnterLibrary}
+            style={{
+              background: "#5a8f6c",
+              border: "none",
+              color: "#fff",
+              borderRadius: 10,
+              padding: "0.6rem 2rem",
+              cursor: "pointer",
+              fontSize: "1rem",
+              fontWeight: 600,
+            }}
+          >
+            📄 进入文档库
+          </button>
+        </div>
+      )}
 
       <div
         style={{

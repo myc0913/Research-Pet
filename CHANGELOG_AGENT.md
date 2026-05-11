@@ -327,3 +327,110 @@ Install packaging dependencies with `py -3.11 -m pip install -r requirements-dev
 
 ### Do Not Repeat
 Do not run root-level `src-tauri` commands; this repo's actual Tauri directory is `apps/desktop/src-tauri`.
+
+---
+
+## 2026-05-11 — Phase 1 / PDF Import, Parse, and Document Library
+
+### Goal
+Implement the smallest reliable Phase 1 loop: PDF import → PyMuPDF parse → page-aware chunks → document library UI.
+
+### Files Changed
+- `requirements.txt`: added PyMuPDF>=1.25, python-multipart>=0.0.20.
+- `apps/backend/pyproject.toml`: added PyMuPDF>=1.25, python-multipart>=0.0.20.
+- `apps/backend/research_pet/core/paths.py`: added raw_documents_dir, parsed_dir, chunks_dir derived paths; updated ensure_directories and check_readiness.
+- `apps/backend/research_pet/schemas/__init__.py`: new module.
+- `apps/backend/research_pet/schemas/document.py`: Document, DocumentVersion, Chunk, DocumentDetail Pydantic schemas.
+- `apps/backend/research_pet/repositories/__init__.py`: new module.
+- `apps/backend/research_pet/repositories/document_repo.py`: JSON file persistence for documents/versions/chunks under `<data_dir>/documents/`.
+- `apps/backend/research_pet/services/__init__.py`: new module.
+- `apps/backend/research_pet/services/document_service.py`: import_pdf (validate, checksum, copy file, create records), parse_document (PyMuPDF text extraction, chunk generation), list/detail/delete operations.
+- `apps/backend/research_pet/api/documents.py`: 6 endpoints (import, import-and-parse, list, detail, parse, delete).
+- `apps/backend/research_pet/main.py`: registered documents router.
+- `apps/backend/tests/test_documents.py`: 17 tests covering import, parse, checksum, chunks, errors, list, detail, delete.
+- `apps/backend/tests/fixtures/sample.pdf`: 2-page test PDF fixture generated with PyMuPDF.
+- `apps/backend/tests/fixtures/corrupt.pdf`: invalid PDF test fixture.
+- `apps/desktop/src/api/client.ts`: added DocumentListItem, DocumentImportResponse, DocumentDetailResponse, ParseResponse, DeleteResponse types and 5 new methods (listDocuments, getDocument, importAndParse, parseDocument, deleteDocument).
+- `apps/desktop/src/api/client.test.ts`: added 2 tests for document API methods and URL construction.
+- `apps/desktop/src/pages/DocumentLibraryPage.tsx`: document list with file picker import, status badges, delete, empty/error/loading states.
+- `apps/desktop/src/pages/DocumentDetailPage.tsx`: document detail with metadata, checksum (collapsed), text preview.
+- `apps/desktop/src/pages/HomePetPage.tsx`: added "进入文档库" button (visible when backend is ready), onEnterLibrary prop.
+- `apps/desktop/src/App.tsx`: added simple state-based routing between home, library, and detail pages.
+
+### Design Decisions
+- JSON file persistence under `<data_dir>/documents/<doc_id>/` instead of SQLite — simple, inspectable, easy to migrate later.
+- Raw PDFs stored at `<data_dir>/raw/documents/<doc_id>/<version_id>/<filename>.pdf` — outside repo, inside user data dir.
+- One chunk per non-empty page (page_start=page_end=page_number) — simple strategy, keeps page references for Phase 3 Evidence Layer.
+- Token estimate: `len(text) // 4` — rough but adequate for Phase 1.
+- Combined `/import-and-parse` endpoint for convenience; separate `/import` and `/{id}/parse` also available.
+- Frontend uses simple state-based page routing (no react-router) to minimize dependencies.
+- Error messages are user-friendly Chinese text; technical error codes in response for developer inspection.
+- PyMuPDF attribute `needs_pass` (not `is_needs_pass`) in v1.27.x.
+
+### Tests Run
+- Command: `cd apps/backend && pytest tests -q -p no:cacheprovider` — 24/24 passed.
+- Command: `cd apps/desktop && npx tsc --noEmit` — clean, zero errors.
+- Command: `cd apps/desktop && npm run test -- --run` — 10/10 passed.
+
+### Not Run / Failed
+- Manual smoke (import PDF via UI, verify list/detail, close/reopen) — not run; requires GUI and backend startup.
+- Release build smoke (Tauri + sidecar) — not run; requires PyInstaller.
+- Vite build (`npm run build`) — not run in this environment; historically blocked by esbuild EPERM.
+
+### Known Risks
+- JSON persistence will need migration to SQLite when document count grows beyond ~100.
+- Chunk strategy (one per page) may be too coarse for long papers; refine in Phase 3 when Evidence Layer needs finer granularity.
+- No duplicate detection (same PDF imported twice creates two documents).
+- No search/filter implementation beyond the list endpoint.
+- Scrollable text-preview area may be large; server-side pagination not yet needed.
+
+### PROJECT_MAP.md Update
+- Updated current phase to Phase 1, status, risk level, module maps, API surface, data flow, known limitations, and update log.
+
+### Next Suggested Task
+Run manual Phase 1 smoke: start backend, start frontend dev server, import a real PDF, verify list/detail pages, confirm raw file storage location, close app, verify no residual processes.
+
+### Do Not Repeat
+Do not use `is_needs_pass` (PyMuPDF v1.25+ attribute is `needs_pass`).
+
+---
+
+## 2026-05-11 — Phase 1 / Closeout Review and Risk Documentation
+
+### Goal
+Mark Phase 1 as accepted after manual smoke validation and document known non-blocking parser/chunking risks.
+
+### Files Changed
+- `PROJECT_MAP.md`: recorded Phase 1 manual acceptance PASS, known parser/chunking risks, and Phase 2 recommendation.
+- `ROADMAP.md`: recorded the Phase 1 exit gate result and updated the current phase context to Phase 2 Provider + Quick Summary.
+- `CHANGELOG_AGENT.md`: added this closeout entry.
+
+### Design Decisions
+- Kept the change documentation-only; no `document_service`, chunking, OCR, table extraction, image extraction, embedding, LLM, or reading pipeline changes.
+- Treated page-level chunking and missing table/figure/layout extraction as non-blocking because Phase 1 baseline requires PyMuPDF text extraction and chunk generation only.
+- Deferred adaptive chunking diagnostics and token/section-aware chunking consideration until Phase 2/3 planning, before the Evidence Layer depends on chunk quality.
+
+### Tests Run
+- Command: manual Phase 1 smoke validation
+  Result: PASS
+  Notes: PDF import/parse, document save/delete, backend restart persistence, and extracted text preview were accepted.
+
+### Not Run / Failed
+- Command: automated backend/frontend tests
+  Result: not run
+  Notes: Documentation-only closeout; prior Phase 1 implementation entry records backend 24/24, frontend 10/10, and TypeScript clean.
+
+### Known Risks
+- Current chunking is page-aware/page-level and may need adaptive refinement for Phase 2/3.
+- Table/figure/layout-aware extraction is not implemented.
+- These are non-blocking for Phase 1 because complex OCR and a self-developed element parser are explicitly out of scope.
+
+### PROJECT_MAP.md Update
+- Updated current status to Phase 1 accepted / Phase 2 not started.
+- Added manual acceptance summary, PASS verdict, non-blocking parser/chunking risks, and the Phase 2 recommendation.
+
+### Next Suggested Task
+Start Phase 2 Provider + Quick Summary with provider configuration, secure key strategy, provider connection test, LiteLLM adapter, and schema-validated QuickSummary.
+
+### Do Not Repeat
+Do not expand Phase 2 into OCR, layout parsing, embeddings, Evidence Layer, Ask This Paper, or autonomous-agent workflow work.

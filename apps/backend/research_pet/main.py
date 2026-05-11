@@ -54,9 +54,11 @@ def create_app() -> FastAPI:
 
     from research_pet.api.health import router as health_router
     from research_pet.api.config import router as config_router
+    from research_pet.api.documents import router as documents_router
 
     app.include_router(health_router)
     app.include_router(config_router)
+    app.include_router(documents_router)
 
     return app
 

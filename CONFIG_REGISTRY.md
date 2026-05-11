@@ -46,9 +46,9 @@ For Claude Code settings, use:
 | `RP_LOG_LEVEL` | env/yaml | `INFO` | `core/config.py` | logging | no | done | do not log secrets |
 | `RP_LOG_DIR` | derived | `<data_dir>/logs` | `core/paths.py` | logging | no | done | derived path only |
 | `RP_SQLITE_PATH` | derived | `<data_dir>/sqlite/research_pet.sqlite3` | `core/paths.py` | repositories | no | future | Phase 1+ |
-| `RP_RAW_DOCUMENT_DIR` | derived | `<data_dir>/raw/documents` | `core/paths.py` | document import | no | future | Phase 1+ |
-| `RP_PARSED_DIR` | derived | `<data_dir>/parsed` | `core/paths.py` | parser | no | future | Phase 1+ |
-| `RP_CHUNKS_DIR` | derived | `<data_dir>/chunks` | `core/paths.py` | chunk store | no | future | Phase 1+ |
+| `RP_RAW_DOCUMENT_DIR` | derived | `<data_dir>/raw/documents` | `core/paths.py` | document import | no | done | Phase 1 |
+| `RP_PARSED_DIR` | derived | `<data_dir>/parsed` | `core/paths.py` | parser | no | done | Phase 1 |
+| `RP_CHUNKS_DIR` | derived | `<data_dir>/chunks` | `core/paths.py` | chunk store | no | done | Phase 1 |
 | `RP_REPORTS_DIR` | derived | `<data_dir>/reports` | `core/paths.py` | reading reports | no | future | Phase 3+ |
 | `RP_CACHE_DIR` | derived | `<data_dir>/cache` | `core/paths.py` | provider/cache | no | future | optional |
 | `RP_PROVIDER_DEFAULT` | env/yaml/UI | `longcat` | provider config service | provider service | no | future | Phase 2 |
