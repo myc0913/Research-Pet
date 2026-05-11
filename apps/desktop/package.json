@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "build:backend": "powershell -NoProfile -ExecutionPolicy Bypass -File ../../scripts/build_backend_sidecar.ps1",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest",

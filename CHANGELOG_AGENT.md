@@ -223,3 +223,107 @@ Add backend pytest tests, frontend vitest tests, and smoke scripts.
 ### Known Risks
 - No component-level React tests (only pure logic and API client tests).
 - Smoke scripts not tested on macOS/Linux.
+
+---
+
+## 2026-05-10 — Phase 0 / Codex Review: Dependency and Reproducibility Pass
+
+### Goal
+Review Claude Code's Phase 0 implementation for structure, dependency reproducibility, smoke-testability, packaging risk, local artifact leaks, and documentation accuracy.
+
+### Files Changed
+- `requirements.txt`: added minimal backend runtime install set.
+- `requirements-dev.txt`: added backend test/dev install set.
+- `apps/backend/pyproject.toml`: aligned dependencies with actual Phase 0 imports and tests.
+- `apps/backend/research_pet.egg-info/*`: kept tracked generated metadata consistent with pyproject, pending removal in a later cleanup.
+- `.gitignore`: ignored local caches, temp files, egg-info, logs, databases, PDFs, env files, build output, and user data.
+- `README.md`: added Windows PowerShell and Unix quickstart/smoke commands.
+- `PROJECT_MAP.md`: recorded review findings, commands, results, blockers, and limitations.
+- `apps/desktop/src/pages/HomePetPage.tsx`: removed raw error detail from the default user-facing UI.
+
+### Design Decisions
+- Keep runtime dependencies conservative: no PDF, LLM, OCR, vector DB, LangChain, ChromaDB, or provider packages in Phase 0.
+- Use plain `uvicorn` instead of `uvicorn[standard]` because the app does not need optional native extras for the current sidecar smoke path.
+- Remove unused `PyYAML` and `pytest-asyncio` until code or tests require them.
+- Do not delete tracked `research_pet.egg-info/` in this pass; document it as generated metadata that should be removed with explicit review.
+- Keep backend-unavailable UI friendly by default; raw diagnostics need a separate hidden/debug surface.
+
+### Tests Run
+- Command: `py -3.11 -m pip install --dry-run -r requirements.txt` — passed.
+- Command: `py -3.11 -m pip install --dry-run -r requirements-dev.txt` — passed.
+- Command: `py -3.11 -m pytest tests -q -p no:cacheprovider` from `apps/backend` — passed, 7/7.
+- Command: backend TestClient smoke with `RP_APP_DATA_DIR=apps/backend/tmp/health-smoke` — passed.
+- Command: `npm ls --depth=0` from `apps/desktop` — passed.
+- Command: `npx tsc --noEmit` from `apps/desktop` — passed.
+
+### Not Run / Failed
+- Command: `.\.venv\Scripts\python.exe -m pip install -r requirements.txt` — failed because package-index access is blocked; escalation review timed out twice.
+- Command: `npm run test -- --run` — failed because Node child_process cannot spawn esbuild in this sandbox (`EPERM`); escalation review timed out twice.
+- Command: `npm run build --if-present` — failed at Vite config loading for the same esbuild `EPERM`; TypeScript had already passed.
+- Command: `cargo check` — failed because sandbox denied writing Rust build metadata under `src-tauri/target`; escalation review timed out twice.
+
+### Known Risks
+- Frontend Vitest/Vite and Tauri compile smoke need rerun outside the current sandbox.
+- Root `.venv` is not a verified clean install because package-index access was unavailable.
+- `apps/backend/research_pet.egg-info/` remains tracked generated metadata.
+- Tauri commands still hardcode backend port/path logic as already documented in the Phase 0 review.
+
+### PROJECT_MAP.md Update
+- Added dependency files, review command results, known blockers, and next cleanup risks.
+
+### Next Suggested Task
+Remove tracked `apps/backend/research_pet.egg-info/` with explicit approval, then rerun backend install, frontend Vitest/Vite build, and `cargo check` in an unrestricted local environment.
+
+### Do Not Repeat
+Do not add optional native dependency extras or future-phase libraries until code imports or tests require them.
+
+---
+
+## 2026-05-10 — Phase 0 / Release Sidecar Startup Patch
+
+### Goal
+Fix the release smoke blocker where `target/release/research-pet.exe` opened the frontend but did not start the FastAPI backend automatically.
+
+### Files Changed
+- `apps/desktop/src-tauri/tauri.conf.json`: added `bundle.externalBin` and wired release build to run the backend sidecar build script.
+- `apps/desktop/src-tauri/src/sidecar.rs`: implemented minimal backend sidecar lifecycle with start, port check, close stop, and drop cleanup.
+- `apps/desktop/src-tauri/src/lib.rs`: starts backend during Tauri setup and stops it on close.
+- `apps/backend/research_pet/sidecar.py`: added PyInstaller-safe backend entrypoint with reload disabled.
+- `scripts/build_backend_sidecar.ps1`: added Windows build script for the PyInstaller sidecar and Tauri/direct-release copies.
+- `apps/desktop/package.json`: added `build:backend` script.
+- `requirements-dev.txt` and backend metadata: added `pyinstaller>=6` as packaging/dev dependency.
+- `README.md` and `PROJECT_MAP.md`: recorded actual Tauri/release paths and smoke commands/results.
+
+### Design Decisions
+- Use Tauri `externalBin` with source path `binaries/research-pet-backend`, matching Tauri's target-triple suffix convention.
+- Generate `research-pet-backend-x86_64-pc-windows-msvc.exe` for Tauri bundling and `target/release/binaries/research-pet-backend.exe` for direct release exe smoke.
+- Set packaged backend env to `RP_APP_ENV=prod`, `RP_BACKEND_HOST=127.0.0.1`, and `RP_BACKEND_PORT=18080`.
+- Skip sidecar spawn if port 18080 is already listening to avoid dev/backend conflicts.
+
+### Tests Run
+- Command: recursive discovery for `src-tauri`, Tauri config, and `target/release/*.exe` — passed; actual paths recorded.
+- Command: `Get-NetTCPConnection` for ports `1420` and `18080` — passed; no listeners returned.
+- Command: `py -3.11 -c "from research_pet.sidecar import main; print(main.__name__)"` — passed.
+- Command: `py -3.11 -m pytest tests -q -p no:cacheprovider` from `apps/backend` — passed, 7/7.
+- Command: `npx tsc --noEmit` from `apps/desktop` — passed.
+
+### Not Run / Failed
+- Command: `py -3.11 -m PyInstaller --version` — failed; PyInstaller is not installed.
+- Command: `py -3.11 -m pip install pyinstaller>=6` — failed because package index is unavailable; escalation review timed out twice.
+- Command: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_backend_sidecar.ps1` — failed because PyInstaller is missing.
+- Command: `cargo check` — failed because Tauri now correctly requires the generated externalBin source before compiling.
+- Release exe direct smoke — not run after patch because no backend sidecar executable could be generated.
+
+### Known Risks
+- Rust lifecycle code could not be fully compiled in this environment after `externalBin` wiring because the sidecar binary is missing.
+- The final acceptance gate remains open until PyInstaller is installed, sidecar is generated, Tauri release is rebuilt, and direct exe health/close/port-release smoke passes.
+- Existing frontend health check still runs once on mount; a slow PyInstaller onefile startup may require a later polling/retry UI improvement.
+
+### PROJECT_MAP.md Update
+- Recorded actual Tauri path, config path, release exe path, target triple, externalBin details, commands, results, and remaining release-smoke blocker.
+
+### Next Suggested Task
+Install packaging dependencies with `py -3.11 -m pip install -r requirements-dev.txt`, run `npm run build:backend`, then `npm run tauri build`, launch `apps/desktop/src-tauri/target/release/research-pet.exe`, verify health endpoints, close the app, and confirm port 18080 is released.
+
+### Do Not Repeat
+Do not run root-level `src-tauri` commands; this repo's actual Tauri directory is `apps/desktop/src-tauri`.

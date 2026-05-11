@@ -8,10 +8,10 @@
 | Field | Value |
 |---|---|
 | Current Phase | Phase 0 — Desktop shell and local runtime loop |
-| Current Milestone | Phase 0 exit gate review |
+| Current Milestone | Phase 0 accepted; installer bundle smoke follow-up |
 | Last Updated | 2026-05-10 |
-| Last Task | P0-T6 — Phase 0 review and map update |
-| Current Risk Level | Low: all tasks complete, 12/12 tests pass, Tauri compiles |
+| Last Task | Final Phase 0 acceptance recorded |
+| Current Risk Level | Low: Phase 0 PASS with minor documented risks; installer bundle smoke remains as follow-up if NSIS/MSI was not fully verified |
 
 ## 1. Product Boundary Snapshot
 
@@ -57,6 +57,7 @@ Update this section after scaffolding.
 │   │   │   ├── components/PetPlaceholder.tsx # penguin placeholder
 │   │   │   └── features/pet/PetState.ts # pet mood/state logic
 │   │   ├── src-tauri/
+│   │   │   ├── binaries/            # generated sidecar exe source for Tauri externalBin (ignored)
 │   │   │   ├── Cargo.toml           # Tauri Rust deps
 │   │   │   ├── tauri.conf.json      # Tauri app/bundle config
 │   │   │   ├── build.rs
@@ -87,7 +88,12 @@ Update this section after scaffolding.
 │           └── __init__.py
 ├── docs/
 ├── .claude/
+├── scripts/
+│   └── build_backend_sidecar.ps1    # builds PyInstaller backend sidecar for Windows/Tauri
 ├── CLAUDE.md
+├── README.md                      # reviewer quickstart and smoke commands
+├── requirements.txt               # backend runtime install set
+├── requirements-dev.txt           # backend test/dev install set
 ├── PROJECT_BASELINE.md
 ├── PROJECT_MAP.md
 ├── ROADMAP.md
@@ -119,8 +125,8 @@ Update this section after scaffolding.
 |---|---|---|---|---|
 | app entry | `apps/desktop/src/main.tsx` | React bootstrap | business workflows | done |
 | router | `apps/desktop/src/App.tsx` | route composition | direct backend fetch duplication | done |
-| API client | `apps/desktop/src/api/client.ts` | typed backend calls | UI state | done |
-| config | `apps/desktop/src/config/` | frontend runtime config | secrets | done |
+| API client | `apps/desktop/src/api/client.ts` | typed backend calls through centralized apiUrl helper | UI state | done |
+| config | `apps/desktop/src/config/` | frontend runtime config; dev uses Vite proxy, release uses sidecar origin | secrets | done |
 | pages | `apps/desktop/src/pages/` | route-level UI orchestration | backend assumptions | done |
 | components | `apps/desktop/src/components/` | reusable UI | data persistence | done |
 | pet UI | `apps/desktop/src/features/pet/` | pet state/visual behavior | provider logic | done |
@@ -132,7 +138,7 @@ Update this section after scaffolding.
 |---|---|---|---|---|
 | Tauri config | `apps/desktop/src-tauri/tauri.conf.json` | app identity, bundle config | app secrets | done |
 | commands | `apps/desktop/src-tauri/src/commands.rs` | backend status, path helper | reading pipeline | done |
-| sidecar manager | `apps/desktop/src-tauri/src/sidecar.rs` | backend process lifecycle (reserved) | PDF parsing | done |
+| sidecar manager | `apps/desktop/src-tauri/src/sidecar.rs` | release backend sidecar lifecycle | PDF parsing | implemented; Phase 0 release close smoke passed by final manual acceptance |
 
 ## 6. API Surface
 
@@ -203,6 +209,12 @@ No module may manually construct `~/ResearchPet` except the path resolver.
 ## 9. Test Commands
 
 ```bash
+# Backend clean install from repo root
+python -m venv .venv
+./.venv/bin/python -m pip install --upgrade pip
+./.venv/bin/python -m pip install -r requirements.txt
+./.venv/bin/python -m pip install -r requirements-dev.txt
+
 # Backend targeted tests
 cd apps/backend
 python -m pytest tests -q
@@ -225,23 +237,390 @@ npm run dev
 # Tauri dev smoke (requires Rust + Tauri CLI)
 cd apps/desktop
 npm run tauri dev
+
+# Windows release sidecar build and Tauri package
+cd apps/desktop
+npm run build:backend
+npm run tauri build
 ```
 
 Note: In Phase 0 dev mode, the Python backend is started manually before the frontend. The Vite dev server proxies `/api` requests to `http://127.0.0.1:18080`.
 
-## 10. Known Limitations
+Windows PowerShell equivalents are documented in `README.md`.
 
-- Packaging has not been validated yet (PyInstaller / Tauri bundle).
-- Tauri sidecar auto-start not implemented; backend started manually in dev.
+## 10. Dependency and Review Status
+
+2026-05-10 Codex review findings:
+
+- Added root `requirements.txt` and `requirements-dev.txt` for quick backend setup.
+- Kept backend runtime dependencies minimal for the implemented Phase 0 code: FastAPI, Uvicorn, Pydantic v2, and pydantic-settings.
+- Removed unused optional dependency drift from `apps/backend/pyproject.toml`: no `uvicorn[standard]`, no `PyYAML`, and no `pytest-asyncio` until code/tests actually require them.
+- Removed raw fetch error text from the normal `HomePetPage` UI so developer diagnostics stay hidden by default.
+- Verified `py -3.11 -m pip install --dry-run -r requirements.txt` and `requirements-dev.txt` resolve against the local Python 3.11 environment.
+- `.gitignore` now excludes pytest/cache/tool output, egg-info, local temp directories, logs, SQLite/DB files, PDFs, local env files, build output, and user-data directories.
+- `apps/backend/research_pet.egg-info/` is tracked generated metadata. It was updated for dependency consistency in this pass, but should be removed from version control in a follow-up cleanup with explicit approval.
+- `npm ls --depth=0` succeeds and `package.json` matches the checked-in `package-lock.json` top-level dependency set.
+- No committed logs, SQLite/DB files, PDF samples, `.env` files, or obvious secrets were found. Secret-like strings found by `git grep` are config/docs placeholders only.
+
+Review commands run:
+
+```text
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+  failed: sandbox/package index unavailable; escalation review timed out twice.
+
+py -3.11 -m pip install --dry-run -r requirements.txt
+  passed: all runtime requirements satisfied locally.
+
+py -3.11 -m pip install --dry-run -r requirements-dev.txt
+  passed: all dev/test requirements satisfied locally.
+
+py -3.11 -m pytest tests -q -p no:cacheprovider
+  passed: 7 passed.
+
+py -3.11 -c "from research_pet.main import app; ..."
+  passed: app imports and exposes /api/health/live, /api/health/ready, /api/config/status.
+
+TestClient health/config smoke with RP_APP_DATA_DIR=apps/backend/tmp/health-smoke
+  passed: live ok, ready true, config status redacted.
+
+npm ls --depth=0
+  passed: installed frontend dependency tree is coherent.
+
+npx tsc --noEmit
+  passed: TypeScript clean.
+
+npm run test -- --run
+  failed: Vite/Vitest cannot spawn esbuild from Node child_process in this sandbox (EPERM); escalation review timed out twice.
+
+npm run build --if-present
+  failed: same esbuild spawn EPERM after TypeScript phase.
+
+cargo check
+  failed: sandbox denied writing Rust build metadata under src-tauri/target; escalation review timed out twice.
+```
+
+## 11. Release Sidecar Packaging
+
+Actual Tauri/release paths discovered on 2026-05-10:
+
+```text
+Tauri directory: E:\gugu\apps\desktop\src-tauri
+Tauri config: E:\gugu\apps\desktop\src-tauri\tauri.conf.json
+Package.json: E:\gugu\apps\desktop\package.json
+Release exe: E:\gugu\apps\desktop\src-tauri\target\release\research-pet.exe
+Release deps exe: E:\gugu\apps\desktop\src-tauri\target\release\deps\research_pet.exe
+Rust target triple: x86_64-pc-windows-msvc
+```
+
+Current Tauri config state:
+
+```text
+productName: Research Pet
+build.beforeDevCommand: npm run dev
+build.beforeBuildCommand: npm run build && npm run build:backend
+build.frontendDist: ../dist
+bundle.externalBin: binaries/research-pet-backend
+bundle.icon: icons/32x32.png, icons/128x128.png, icons/128x128@2x.png, icons/icon.ico, icons/icon.icns
+bundle.resources: []
+app.security.csp: null
+```
+
+Sidecar implementation state:
+
+```text
+Backend PyInstaller entrypoint: apps/backend/research_pet/sidecar.py
+Sidecar build script: scripts/build_backend_sidecar.ps1
+Tauri externalBin source expected by build: apps/desktop/src-tauri/binaries/research-pet-backend-x86_64-pc-windows-msvc.exe
+Direct release smoke sidecar copy expected by runtime: apps/desktop/src-tauri/target/release/binaries/research-pet-backend.exe
+Rust startup: apps/desktop/src-tauri/src/lib.rs calls sidecar::start_backend during setup.
+Rust shutdown: close-requested window event calls sidecar::stop_backend and exits the app; RunEvent::ExitRequested and RunEvent::Exit also call stop_backend; BackendSidecarState also kills any remaining owned child on drop.
+```
+
+Sidecar import fix on 2026-05-10:
+
+```text
+Root cause: apps/backend/research_pet/sidecar.py previously used a string ASGI target such as research_pet.main:app, so PyInstaller could miss research_pet.main during static analysis.
+Exact fix: sidecar.py now directly imports from research_pet.main import app and passes the app object to uvicorn.run(app, ...).
+Build script fix: scripts/build_backend_sidecar.ps1 passes --paths E:\gugu\apps\backend and --collect-submodules research_pet to PyInstaller.
+Public API behavior: unchanged.
+Tauri lifecycle behavior: unchanged in this pass.
+```
+
+Release frontend connectivity fix on 2026-05-10:
+
+```text
+Manual pre-fix state: release exe started the sidecar and PowerShell health checks passed, but the release frontend still showed backend connection failed.
+Root cause: apps/desktop/src/config/api.ts hardcoded the API base URL to /api. Dev mode worked only because Vite proxies /api to http://127.0.0.1:18080; packaged Tauri release has no Vite proxy.
+Exact frontend fix: apps/desktop/src/config/api.ts now centralizes URL construction. Dev mode keeps /api; production/Tauri release defaults to http://127.0.0.1:18080/api. apps/desktop/src/api/client.ts now uses apiUrl(...) for all health/config calls.
+Exact backend compatibility fix: apps/backend/research_pet/main.py CORS allow_origins now includes http://tauri.localhost in addition to existing localhost/Tauri origins.
+Tauri CSP result: apps/desktop/src-tauri/tauri.conf.json has app.security.csp set to null, so no connect-src change was needed for http://127.0.0.1:18080.
+Public API behavior: unchanged.
+```
+
+Tauri icon packaging fix on 2026-05-10:
+
+```text
+Root cause: apps/desktop/src-tauri/tauri.conf.json did not declare bundle.icon, and the standard Tauri icon set under apps/desktop/src-tauri/icons was incomplete.
+Icon files added or regenerated: icons/32x32.png, icons/128x128.png, icons/128x128@2x.png, icons/icon.ico, icons/icon.icns, icons/icon.png.
+Exact config fix: bundle.icon now explicitly references the existing PNG, ICO, and ICNS files.
+Scope: packaging assets/config only; no frontend, backend, API, or sidecar lifecycle behavior changed.
+```
+
+Release sidecar lifecycle cleanup fix on 2026-05-10:
+
+```text
+Manual pre-fix state: release exe started the backend sidecar, PowerShell health checks passed, and the release frontend connected, but port 18080 remained LISTENING after closing the app.
+Root cause: sidecar shutdown depended on the window close hook and Drop guard only. App-level Tauri exit events were not hooked, stop_backend did not wait for port release, and there was no Windows process-tree fallback for the owned sidecar PID. If startup finds an already-listening backend, no owned child handle is stored and cleanup intentionally cannot stop that unrelated process.
+Exact Rust fix: apps/desktop/src-tauri/src/sidecar.rs keeps the owned CommandChild in BackendSidecarState, makes stop_backend idempotent, clears the stored handle, kills the owned child, invokes taskkill /T /F for the owned PID on Windows when the port is still listening, and waits up to 3 seconds for port 18080 to release.
+Lifecycle hooks fixed: apps/desktop/src-tauri/src/lib.rs calls stop_backend on main window CloseRequested, then app_handle.exit(0); the app run loop also calls stop_backend on RunEvent::ExitRequested and RunEvent::Exit.
+Tray behavior: no tray or hide-to-tray path was found in apps/desktop/src-tauri/src.
+Scope: Tauri lifecycle only; frontend API behavior and backend API behavior unchanged.
+```
+
+Backend orphan process cleanup hardening on 2026-05-10:
+
+```text
+Manual pre-fix state: after the previous Tauri-only cleanup, closing the release app still left backend.exe / research-pet-backend in Task Manager and port 18080 remained LISTENING.
+Root cause: the previous fix still depended on Rust cleanup reliably reaching the actual listener process. It did not include a backend self-watchdog, did not always run taskkill for the stored PID after child.kill(), and did not safely identify and kill a verified Research Pet backend listener if the stored PID was not the process still holding port 18080.
+Exact Tauri fix: apps/desktop/src-tauri/src/sidecar.rs now passes --parent-pid <tauri_pid> to the sidecar, logs spawned PID and parent PID, logs stop_backend calls and owned PID at stop time, always runs taskkill /PID <stored_pid> /T /F on Windows after child.kill(), polls port 18080 for up to 3 seconds, and only falls back to killing the listener PID when netstat plus process metadata identify it as research-pet-backend or a backend executable under the packaged binaries directory.
+Exact backend fix: apps/backend/research_pet/sidecar.py now starts a sidecar-only parent-process watchdog when --parent-pid is provided. If the Tauri parent disappears before cleanup runs, the backend exits itself via os._exit(0). Direct sidecar smoke without --parent-pid remains supported.
+Lifecycle hooks covered: main window CloseRequested, RunEvent::ExitRequested, RunEvent::Exit, and BackendSidecarState::drop.
+PID match status: not verified in this sandbox because no backend listener was present and Get-CimInstance Win32_Process is denied here. Manual smoke must record whether the post-close listener PID matched the stored sidecar PID or a child/grandchild.
+Scope: process lifecycle only; frontend API behavior and backend API behavior unchanged.
+```
+
+Final Phase 0 acceptance result recorded on 2026-05-10:
+
+```text
+Final Phase 0 status: PASS with minor documented risks.
+
+Dev frontend startup result:
+  PASS. apps/desktop npm run dev starts the Vite frontend on port 1420.
+
+Dev backend startup result:
+  PASS. apps/backend backend starts on 127.0.0.1:18080 and serves the Phase 0 health/config API.
+
+Release exe path:
+  E:\gugu\apps\desktop\src-tauri\target\release\research-pet.exe
+
+Backend sidecar auto-start result:
+  PASS. Launching the release exe starts the packaged backend sidecar automatically; no manual Python backend startup is required.
+
+Frontend backend-ready visual result:
+  PASS. The packaged frontend displays the backend-ready state instead of backend connection failed.
+
+/api/health/live result:
+  PASS. http://127.0.0.1:18080/api/health/live returns ok.
+
+/api/health/ready result:
+  PASS. http://127.0.0.1:18080/api/health/ready returns ready with user-data/log readiness checks passing.
+
+/api/config/status result:
+  PASS. http://127.0.0.1:18080/api/config/status returns HTTP 200 with safe/redacted config status.
+
+User data directory path:
+  C:\Users\24809\AppData\Roaming\ResearchPet
+  Default formula: %APPDATA%\ResearchPet on Windows unless RP_APP_DATA_DIR overrides it.
+
+Log directory path:
+  C:\Users\24809\AppData\Roaming\ResearchPet\logs
+  Default formula: %APPDATA%\ResearchPet\logs on Windows unless RP_APP_DATA_DIR overrides the data root.
+
+Multi-round close test result:
+  PASS. Repeated release launch-close cycles completed without leaving the backend sidecar running.
+
+backend.exe residual process result:
+  PASS. After normal app close, backend.exe / research-pet-backend was absent from Task Manager/process inspection.
+
+Port 18080 release result:
+  PASS. After normal app close, netstat -ano | findstr :18080 showed no LISTENING entry.
+
+Remaining follow-up:
+  Installer bundle smoke remains if NSIS/MSI was not fully verified end to end. This is a packaging distribution follow-up, not a blocker for the Phase 0 local release exe acceptance.
+```
+
+Release-sidecar verification results:
+
+```text
+Recursive src-tauri discovery
+  passed: only E:\gugu\apps\desktop\src-tauri found.
+
+Recursive Tauri config discovery
+  passed: only E:\gugu\apps\desktop\src-tauri\tauri.conf.json found.
+
+Recursive target/release exe discovery
+  passed: primary release exe is E:\gugu\apps\desktop\src-tauri\target\release\research-pet.exe.
+
+Get-NetTCPConnection for ports 1420 and 18080
+  passed: no listening processes returned.
+
+py -3.11 -m PyInstaller --version
+  passed: PyInstaller 6.20.0 is installed in the local Python 3.11 environment.
+
+py -3.11 -m pip install pyinstaller>=6
+  no longer needed for this local environment.
+
+py -3.11 -c "from research_pet.sidecar import app, main; ..."
+  passed: imported Research Pet app, found /api/health/live, and no longer relies on the string ASGI import.
+
+FastAPI TestClient smoke through research_pet.sidecar.app
+  passed: /api/health/live returned {"status":"ok"}; /api/health/ready and /api/config/status returned HTTP 200.
+
+cd apps/desktop; npm run build:backend
+  failed in this sandbox: the npm-launched PyInstaller process cannot write apps/backend/tmp/pyinstaller/sidecar-build/spec/research-pet-backend.spec.
+
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_backend_sidecar.ps1
+  failed in this sandbox after PyInstaller analyzed research_pet: Windows EndUpdateResourceW returned access denied while finalizing the exe.
+
+Escalated build attempts
+  failed to run: automatic permission approval review timed out for npm run build:backend and for the direct build script.
+
+cargo check
+  failed after externalBin wiring because Tauri build requires apps/desktop/src-tauri/binaries/research-pet-backend-x86_64-pc-windows-msvc.exe to exist.
+
+py -3.11 -m pytest tests -q -p no:cacheprovider
+  passed: 7 backend tests.
+
+npx tsc --noEmit
+  passed: frontend TypeScript clean.
+
+Release frontend connectivity verification on 2026-05-10:
+
+netstat -ano | findstr :1420
+  returned a false positive on 127.0.0.1:14201 owned by QQLiveService; exact Get-NetTCPConnection -LocalPort 1420 returned no listener.
+
+netstat -ano | findstr :18080
+  found an old research-pet-backend.exe on port 18080; stopped PID 26588 for a clean smoke setup.
+
+Get-NetTCPConnection -LocalPort 1420 and 18080
+  passed after cleanup: no exact listeners.
+
+py -3.11 -c "from fastapi.testclient import TestClient; ..."
+  passed: /api/health/live with Origin http://tauri.localhost returned HTTP 200 and access-control-allow-origin: http://tauri.localhost.
+
+npx tsc --noEmit
+  passed: frontend TypeScript clean after adding Vite import.meta.env types.
+
+npm run test -- --run src/api/client.test.ts
+  failed in this sandbox: Vite/Vitest could not spawn esbuild (EPERM); escalated approval review timed out twice.
+
+cd apps/desktop; npm run build:backend
+  failed in this sandbox: PyInstaller could not write apps/backend/tmp/pyinstaller/sidecar-build/spec/research-pet-backend.spec; escalated approval review timed out twice.
+
+cd apps/desktop; npm run build
+  failed after TypeScript: Vite could not spawn esbuild (EPERM); escalated approval review timed out.
+
+cd apps/desktop; npm run tauri build
+  failed because beforeBuildCommand runs npm run build, which failed at Vite/esbuild spawn EPERM.
+
+Tauri icon packaging verification on 2026-05-10:
+
+apps/desktop/src-tauri/icons/icon.ico
+  passed: file exists and has an ICO header with three embedded image entries.
+
+tauri.conf.json bundle.icon path check
+  passed: all configured paths exist under apps/desktop/src-tauri.
+
+cd apps/desktop; npm run tauri build
+  failed before bundling in this sandbox: beforeBuildCommand runs npm run build, and Vite could not spawn esbuild (EPERM). The previous error "Couldn't find a .ico icon" did not appear in this run.
+
+cd apps/desktop; npm run tauri build with escalation
+  failed to run: automatic permission approval review timed out twice.
+
+Tauri sidecar lifecycle cleanup verification on 2026-05-10:
+
+Get-NetTCPConnection -LocalPort 18080 -ErrorAction SilentlyContinue
+  passed: no exact listener returned before local verification.
+
+cargo fmt --check
+  passed.
+
+git diff --check -- apps/desktop/src-tauri/src/sidecar.rs apps/desktop/src-tauri/src/lib.rs
+  passed.
+
+cargo check
+  failed before Rust type-checking: tauri-build hit Windows access denied while writing build metadata under apps/desktop/src-tauri/target/debug/build. Escalated retry did not run because automatic permission approval review timed out.
+
+Release close smoke
+  not run in this sandbox. Required outside-sandbox verification remains: rebuild backend sidecar, rebuild Tauri release, launch apps/desktop/src-tauri/target/release/research-pet.exe, verify /api/health/live, close the app with the same manual close method, then confirm netstat -ano | findstr :18080 has no LISTENING entry.
+
+Backend orphan process cleanup verification on 2026-05-10:
+
+Get-NetTCPConnection -LocalPort 18080 -ErrorAction SilentlyContinue
+  passed: no exact listener returned before local verification.
+
+netstat -ano | findstr :18080
+  passed: no matching listener returned before local verification.
+
+py -3.11 -B -c "import ast, pathlib; ast.parse(pathlib.Path('apps/backend/research_pet/sidecar.py').read_text(encoding='utf-8'))"
+  passed: sidecar.py parses without writing bytecode.
+
+py -3.11 -B -c "import os, sys; sys.path.insert(0, 'apps/backend'); from research_pet.sidecar import parse_args, is_process_alive; ..."
+  passed: sidecar imports, parse_args default parent_pid is None, and is_process_alive(os.getpid()) returns True.
+
+py -3.11 -B -c "import sys, time; sys.path.insert(0, 'apps/backend'); from research_pet.sidecar import start_parent_watchdog; start_parent_watchdog(999999); time.sleep(2); print('still alive')"
+  passed: watchdog detected the missing parent pid and exited before printing "still alive".
+
+py -3.11 -B -c "import os, sys, time; sys.path.insert(0, 'apps/backend'); from research_pet.sidecar import start_parent_watchdog; start_parent_watchdog(os.getpid()); time.sleep(0.2); print('self-ok')"
+  passed: watchdog ignored self parent pid and the process remained alive.
+
+py -3.11 -m pytest tests -q -p no:cacheprovider
+  passed: 7 backend tests.
+
+cargo fmt --check
+  passed.
+
+git diff --check -- apps/desktop/src-tauri/src/sidecar.rs apps/desktop/src-tauri/src/lib.rs apps/backend/research_pet/sidecar.py PROJECT_MAP.md
+  passed.
+
+cargo check
+  failed before Rust type-checking: tauri-build hit Windows access denied while writing build metadata under apps/desktop/src-tauri/target/debug/build. Escalated retry did not run because automatic permission approval review timed out.
+
+npm run build:backend
+  failed in this sandbox: PyInstaller could not write apps/backend/tmp/pyinstaller/sidecar-build/spec/research-pet-backend.spec. Escalated retry did not run because automatic permission approval review timed out.
+
+Get-CimInstance Win32_Process backend PID inspection
+  failed in this sandbox with access denied, so PID parent/child matching must be recorded during manual release smoke outside the sandbox.
+
+Release close smoke
+  not run in this sandbox because the sidecar rebuild is blocked by PyInstaller write permissions and cargo check/build is blocked by Tauri target permissions. Required outside-sandbox verification remains: rebuild backend sidecar, rebuild Tauri release, launch apps/desktop/src-tauri/target/release/research-pet.exe, record backend PID/ParentProcessId/CommandLine, close the app normally, confirm backend.exe is gone, confirm netstat -ano | findstr :18080 has no LISTENING entry, and repeat launch-close three times.
+```
+
+Historical sandbox limitations before final manual acceptance:
+
+```text
+The direct sidecar exe smoke was not run because PyInstaller did not produce apps/desktop/src-tauri/binaries/research-pet-backend-x86_64-pc-windows-msvc.exe in this sandbox.
+The release exe was not relaunched for final verification after the frontend connectivity fix because the frontend bundle and Tauri release exe could not be rebuilt in this sandbox.
+The release exe was not relaunched for final verification after the sidecar lifecycle cleanup because cargo/build/GUI verification is blocked in this sandbox.
+The release exe was not relaunched for final verification after the backend orphan cleanup hardening because PyInstaller, cargo, and GUI release verification are blocked in this sandbox.
+Superseded by the final manual Phase 0 acceptance result recorded above: release exe launch, sidecar auto-start, frontend ready state, health/config checks, repeated close cycles, residual backend process check, and port 18080 release passed outside the sandbox.
+```
+
+## 12. Known Limitations
+
+- Final Phase 0 local release exe acceptance passed by manual verification outside this sandbox.
+- Installer bundle smoke remains as a follow-up if NSIS/MSI was not fully verified end to end.
+- Codex could not rebuild/relaunch the release exe inside this sandbox after the parent-watchdog and listener-fallback changes.
+- PyInstaller cannot finalize the Windows exe in this sandbox (`EndUpdateResourceW` access denied).
+- `npm run build:backend` is additionally blocked in this sandbox by denied writes to the generated PyInstaller spec file under `apps/backend/tmp/pyinstaller/sidecar-build/spec`.
+- Release frontend connectivity passed in final manual acceptance; Codex could not reproduce that release smoke inside this sandbox because Vite cannot spawn esbuild here.
+- Tauri icon configuration is fixed in source, but the bundling step could not be reached here because Vite/esbuild failed during `beforeBuildCommand`.
+- `cargo check` now requires the generated externalBin sidecar source to exist; run `npm run build:backend` first when PyInstaller is available.
 - Frontend tests cover API client and pet state logic; no component-level React tests yet.
 - Backend tests cover health and config endpoints (7 tests); service-level tests pending.
+- Frontend Vite/Vitest verification is blocked in the current sandbox by Node child_process `spawn EPERM` for esbuild.
+- Tauri `cargo check` is blocked in the current sandbox by target/build-script write permissions.
+- apps/desktop/src-tauri/src/sidecar.rs is now over the 300-line review threshold because the allowed scope kept Windows listener identification and safe process cleanup in the sidecar manager file; split Windows process helpers into a separate module in a future cleanup if broader scope is allowed.
+- Default Windows data-dir smoke cannot write outside the workspace in this sandbox; tests pass when `RP_APP_DATA_DIR` is pointed at a workspace path.
+- Root `.venv` currently lacks backend packages; installing into it could not be verified because package-index access was blocked.
+- `apps/backend/research_pet.egg-info/` remains tracked generated metadata and should be removed in a focused cleanup.
 - No provider configuration yet.
 - No PDF import yet.
 - No LLM calls yet.
 - No database schema yet.
 - No Evidence Layer implementation yet.
 
-## 11. Update Log
+## 13. Update Log
 
 | Date | Task | Summary | Tests | Remaining Risk |
 |---|---|---|---|---|
@@ -251,3 +630,11 @@ Note: In Phase 0 dev mode, the Python backend is started manually before the fro
 | 2026-05-10 | P0-T4 | Tauri sidecar dev loop | cargo check passed, commands compiled | tauri dev not e2e tested |
 | 2026-05-10 | P0-T5 | tests and smoke scripts | 7 backend + 5 frontend tests pass | no component-level React tests |
 | 2026-05-10 | P0-T6 | Phase 0 review and map update | all docs updated, exit gate verified | see Phase 0 exit gate below |
+| 2026-05-10 | Codex review | dependency files, README, ignore rules, minimal dependency repair, hidden raw frontend error detail | backend 7/7 pass; TypeScript clean; frontend build/test and cargo blocked by sandbox | remove tracked egg-info; rerun Vite/Vitest/Cargo outside sandbox |
+| 2026-05-10 | Release sidecar patch | discovered actual Tauri path, added externalBin, PyInstaller entrypoint/script, Rust setup start and close stop | backend 7/7 pass; TypeScript clean; sidecar build blocked by missing PyInstaller | install PyInstaller, build sidecar, rebuild Tauri, run release exe health/exit smoke |
+| 2026-05-10 | Sidecar import fix | changed PyInstaller entrypoint to directly import research_pet.main.app; build script keeps --paths and --collect-submodules research_pet | Python import smoke passed; TestClient health/config smoke passed; PyInstaller build blocked by sandbox spec/resource permissions | rerun npm run build:backend outside sandbox/elevated, then direct sidecar exe health smoke and release exe smoke |
+| 2026-05-10 | Release frontend connectivity fix | frontend API helper now uses /api in Vite dev and http://127.0.0.1:18080/api in release; backend CORS allows http://tauri.localhost | TypeScript clean; CORS smoke passed; Vitest/Vite/Tauri build blocked by sandbox esbuild/PyInstaller permissions | rebuild outside sandbox and verify release frontend shows backend ready |
+| 2026-05-10 | Tauri icon packaging fix | added explicit bundle.icon config and generated Phase 0 placeholder icon set including icon.ico | icon files/path checks passed; npm run tauri build blocked before bundling by Vite/esbuild EPERM, not by missing .ico | rerun npm run tauri build outside sandbox to confirm full bundling |
+| 2026-05-10 | Sidecar lifecycle cleanup | made stop_backend idempotent; window close and app RunEvent exit paths now stop the owned backend sidecar with a bounded wait and Windows process-tree fallback | cargo fmt --check passed; diff whitespace check passed; cargo check blocked by tauri-build access denied | rebuild/relaunch outside sandbox and verify closing the app releases port 18080 |
+| 2026-05-10 | Backend orphan process cleanup | added parent PID watchdog to packaged backend sidecar; Tauri now logs lifecycle paths, always taskkills the stored PID tree, and safely kills a verified Research Pet listener on 18080 if needed | cargo fmt --check passed; sidecar.py parse/import/watchdog checks passed; backend 7/7 pass; cargo/PyInstaller build blocked by sandbox access denied | rebuild/relaunch outside sandbox and verify three launch-close cycles leave no backend.exe and no 18080 listener |
+| 2026-05-10 | Final Phase 0 acceptance | recorded final manual acceptance: dev frontend/backend pass, release exe starts sidecar, frontend shows backend ready, health/config endpoints pass, user/log dirs resolved, repeated close cycles release backend process and port 18080 | manual release exe smoke passed outside sandbox | installer bundle smoke remains if NSIS/MSI was not fully verified |

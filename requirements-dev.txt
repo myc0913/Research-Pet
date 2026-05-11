@@ -1,0 +1,6 @@
+# Research Pet backend development/test dependencies.
+-r requirements.txt
+
+pytest>=8
+httpx>=0.27
+pyinstaller>=6

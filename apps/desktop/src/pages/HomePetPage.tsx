@@ -12,7 +12,6 @@ export function HomePetPage() {
     mood: "loading",
     message: "咕咕正在连接后端...",
   });
-  const [errorDetail, setErrorDetail] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -46,7 +45,6 @@ export function HomePetPage() {
       } catch (err) {
         if (cancelled) return;
         setStatus("error");
-        setErrorDetail(String(err));
         setPetState(
           getBackendStatusMood(false, false)
         );
@@ -96,11 +94,6 @@ export function HomePetPage() {
           后端状态:{" "}
           <StatusBadge status={status} />
         </div>
-        {errorDetail && (
-          <div style={{ marginTop: "0.5rem", maxWidth: 400, wordBreak: "break-all" }}>
-            详情: {errorDetail}
-          </div>
-        )}
       </div>
     </div>
   );

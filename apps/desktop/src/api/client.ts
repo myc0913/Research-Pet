@@ -1,4 +1,4 @@
-import { API_CONFIG } from "../config/api";
+import { apiUrl } from "../config/api";
 
 export interface HealthLiveResponse {
   status: string;
@@ -19,14 +19,8 @@ export interface ConfigStatusResponse {
 }
 
 class ApiClient {
-  private baseUrl: string;
-
-  constructor(baseUrl: string) {
-    this.baseUrl = baseUrl;
-  }
-
   private async request<T>(path: string): Promise<T> {
-    const res = await fetch(`${this.baseUrl}${path}`);
+    const res = await fetch(apiUrl(path));
     if (!res.ok) {
       throw new Error(`API error: ${res.status} ${res.statusText}`);
     }
@@ -46,4 +40,4 @@ class ApiClient {
   }
 }
 
-export const apiClient = new ApiClient(API_CONFIG.baseUrl);
+export const apiClient = new ApiClient();
