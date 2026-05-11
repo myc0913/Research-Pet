@@ -49,14 +49,18 @@ For Claude Code settings, use:
 | `RP_RAW_DOCUMENT_DIR` | derived | `<data_dir>/raw/documents` | `core/paths.py` | document import | no | done | Phase 1 |
 | `RP_PARSED_DIR` | derived | `<data_dir>/parsed` | `core/paths.py` | parser | no | done | Phase 1 |
 | `RP_CHUNKS_DIR` | derived | `<data_dir>/chunks` | `core/paths.py` | chunk store | no | done | Phase 1 |
+| `RP_SUMMARIES_DIR` | derived | `<data_dir>/summaries` | `core/paths.py` | summary store | no | done | Phase 2 |
 | `RP_REPORTS_DIR` | derived | `<data_dir>/reports` | `core/paths.py` | reading reports | no | future | Phase 3+ |
 | `RP_CACHE_DIR` | derived | `<data_dir>/cache` | `core/paths.py` | provider/cache | no | future | optional |
-| `RP_PROVIDER_DEFAULT` | env/yaml/UI | `longcat` | provider config service | provider service | no | future | Phase 2 |
-| `RP_PROVIDER_BASE_URL` | env/yaml/UI | provider-specific | provider config service | provider adapters | no | future | OpenAI-compatible |
-| `RP_PROVIDER_MODEL` | env/yaml/UI | provider-specific | provider config service | provider adapters | no | future | no repeated literals |
-| `LONGCAT_API_KEY` | secure store/env | none | provider config service | LongCat adapter | yes | future | never log |
-| `OPENAI_API_KEY` | secure store/env | none | provider config service | OpenAI adapter | yes | future | never log |
-| `DEEPSEEK_API_KEY` | secure store/env | none | provider config service | DeepSeek adapter | yes | future | never log |
+| `RP_CONFIG_DIR` | derived | `<data_dir>/config` | `core/paths.py` | provider profiles config | no | done | Phase 2-B; stores profiles.json |
+| `RP_PROVIDER_DEFAULT` | env/yaml/UI | `openai` | provider config service | provider service | no | done | Phase 2; openai / longcat / deepseek / custom |
+| `RP_PROVIDER_BASE_URL` | env/yaml/UI | provider-specific | provider config service | provider adapters | no | done | OpenAI-compatible; inferred from provider_name if empty |
+| `RP_PROVIDER_MODEL` | env/yaml/UI | provider-specific | provider config service | provider adapters | no | done | e.g. gpt-4.1-mini, deepseek-chat |
+| `RP_PROVIDER_PROFILES` | derived | `<data_dir>/config/profiles.json` | `repositories/provider_profile_repo.py` | provider profile persistence | no | done | Phase 2-B; never stores api_key |
+| `LONGCAT_API_KEY` | secure store/request | none | provider config service | LongCat adapter | yes | done | stored via Tauri keyring; never logged |
+| `OPENAI_API_KEY` | secure store/request | none | provider config service | OpenAI adapter | yes | done | stored via Tauri keyring; never logged |
+| `DEEPSEEK_API_KEY` | secure store/request | none | provider config service | DeepSeek adapter | yes | done | stored via Tauri keyring; never logged |
+| `CUSTOM_API_KEY` | secure store/request | none | provider config service | custom adapter | yes | done | stored via Tauri keyring; never logged |
 
 ## 4. Frontend Config Registry
 
@@ -72,7 +76,7 @@ For Claude Code settings, use:
 |---|---|---|---|---|---|---|---|
 | `tauri.bundle.identifier` | tauri config | `com.researchpet.app` | `src-tauri/tauri.conf.json` | app bundle | no | done | stable before release |
 | `sidecar.backend_path` | tauri config/build | dev python command or bundled exe | sidecar manager | backend lifecycle | no | done | dev: manual start; prod: bundled exe |
-| `secure_key_store` | OS keyring/Tauri plugin | OS default | Tauri command | provider secrets | yes | future | Phase 2 |
+| `secure_key_store` | OS keyring via `keyring` crate | OS default | Tauri commands | provider secrets | yes | done | uses Windows Credential Manager / macOS Keychain / Linux Secret Service |
 
 ## 6. Derived Directory Layout
 
@@ -83,6 +87,7 @@ All paths should be derived from `RP_APP_DATA_DIR`:
 ├── raw/documents/
 ├── parsed/
 ├── chunks/
+├── summaries/
 ├── reports/
 ├── citations/
 ├── projects/

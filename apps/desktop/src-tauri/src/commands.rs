@@ -1,6 +1,11 @@
 use serde::Serialize;
 
 #[derive(Serialize)]
+pub struct SecureKeyResult {
+    pub found: bool,
+}
+
+#[derive(Serialize)]
 pub struct BackendStatus {
     pub running: bool,
     pub port: u16,
@@ -9,8 +14,6 @@ pub struct BackendStatus {
 }
 
 /// Return the current backend process status and configured paths.
-/// In Phase 0 dev mode, the backend is started manually; this reports
-/// whether the expected port is reachable.
 #[tauri::command]
 pub fn get_backend_status() -> BackendStatus {
     let port = 18080u16;
@@ -47,4 +50,127 @@ fn get_default_data_dir() -> String {
         });
         format!("{}/ResearchPet", data_home)
     }
+}
+
+// ── Secure key store (OS credential manager) ───────────────────
+
+/// Store a secret in the OS credential store.
+/// Verifies the write by reading back immediately with a fresh Entry.
+/// Only returns Ok if the roundtrip succeeds.
+#[tauri::command]
+pub fn set_secure_key(service: String, account: String, secret: String) -> Result<(), String> {
+    eprintln!("set_secure_key: service={service} account={account} attempting write");
+
+    let entry = keyring::Entry::new(&service, &account).map_err(|e| {
+        eprintln!("set_secure_key: service={service} account={account} entry creation failed: {e}");
+        format!("无法访问系统凭据存储: {e}")
+    })?;
+
+    entry.set_password(&secret).map_err(|e| {
+        eprintln!("set_secure_key: service={service} account={account} write failed: {e}");
+        format!("无法保存 API Key: {e}")
+    })?;
+
+    eprintln!(
+        "set_secure_key: service={service} account={account} password write ok, starting read-back"
+    );
+
+    // Read-back verification with a fresh Entry
+    let verify_entry = keyring::Entry::new(&service, &account).map_err(|e| {
+        eprintln!(
+            "set_secure_key: service={service} account={account} read-back entry creation failed: {e}"
+        );
+        format!("无法验证 API Key 保存状态: {e}")
+    })?;
+
+    let read_back = verify_entry.get_password().map_err(|e| {
+        eprintln!("set_secure_key: service={service} account={account} read-back failed: {e}");
+        format!("API Key 保存后无法读取，请检查系统凭据存储是否可用。详情: {e}")
+    })?;
+
+    // Verify the read-back value matches what we wrote
+    if read_back != secret {
+        eprintln!(
+            "set_secure_key: service={service} account={account} read-back value mismatch (len write={} read={})",
+            secret.len(),
+            read_back.len()
+        );
+        return Err("API Key 保存验证失败：读回的值与写入值不匹配。".to_string());
+    }
+
+    eprintln!("set_secure_key: service={service} account={account} read-back ok");
+    Ok(())
+}
+
+/// Check whether a secret exists. Never returns the secret value.
+/// Uses info-level style for expected missing keys (not error-style).
+#[tauri::command]
+pub fn get_secure_key(service: String, account: String) -> Result<SecureKeyResult, String> {
+    let entry = keyring::Entry::new(&service, &account).map_err(|e| {
+        eprintln!("get_secure_key: service={service} account={account} entry creation failed: {e}");
+        format!("无法访问系统凭据存储: {e}")
+    })?;
+
+    match entry.get_password() {
+        Ok(_) => {
+            eprintln!("get_secure_key: service={service} account={account} found");
+            Ok(SecureKeyResult { found: true })
+        }
+        Err(keyring::Error::NoEntry) => {
+            eprintln!(
+                "get_secure_key: service={service} account={account} not found (no entry yet)"
+            );
+            Ok(SecureKeyResult { found: false })
+        }
+        Err(e) => {
+            eprintln!("get_secure_key: service={service} account={account} error: {e}");
+            Err(format!("无法读取 API Key: {e}"))
+        }
+    }
+}
+
+/// Retrieve the raw secret value. Used internally before making API calls.
+#[tauri::command]
+pub fn get_secure_key_value(service: String, account: String) -> Result<String, String> {
+    eprintln!("get_secure_key_value: service={service} account={account} attempting read");
+
+    let entry = keyring::Entry::new(&service, &account).map_err(|e| {
+        eprintln!(
+            "get_secure_key_value: service={service} account={account} entry creation failed: {e}"
+        );
+        format!("无法访问系统凭据存储: {e}")
+    })?;
+
+    let secret = entry.get_password().map_err(|e| {
+        eprintln!("get_secure_key_value: service={service} account={account} read failed: {e}");
+        format!("未找到 API Key，请重新保存。详情: {e}")
+    })?;
+
+    // Log only that we succeeded, never the value
+    eprintln!(
+        "get_secure_key_value: service={service} account={account} read ok (len={})",
+        secret.len()
+    );
+    Ok(secret)
+}
+
+/// Delete a secret from the OS credential store.
+#[tauri::command]
+pub fn delete_secure_key(service: String, account: String) -> Result<(), String> {
+    eprintln!("delete_secure_key: service={service} account={account} attempting delete");
+
+    let entry = keyring::Entry::new(&service, &account).map_err(|e| {
+        eprintln!(
+            "delete_secure_key: service={service} account={account} entry creation failed: {e}"
+        );
+        format!("无法访问系统凭据存储: {e}")
+    })?;
+
+    entry.delete_credential().map_err(|e| {
+        eprintln!("delete_secure_key: service={service} account={account} delete failed: {e}");
+        format!("无法删除 API Key: {e}")
+    })?;
+
+    eprintln!("delete_secure_key: service={service} account={account} deleted ok");
+    Ok(())
 }

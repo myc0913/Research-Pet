@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Optional
 
 from research_pet.schemas.document import Chunk, Document, DocumentVersion
+from research_pet.schemas.summary import QuickSummary
 
 
 class DocumentRepository:
@@ -131,3 +132,18 @@ class DocumentRepository:
 
     def get_chunk_count(self, document_id: str) -> int:
         return len(self.get_chunks_for_document(document_id))
+
+    # ── Summaries ───────────────────────────────────────────────
+
+    def save_summary(self, summary: QuickSummary) -> None:
+        self._ensure_doc_dir(summary.document_id)
+        self._write_json(
+            self._doc_dir(summary.document_id) / "summary.json",
+            summary.model_dump(),
+        )
+
+    def get_summary(self, document_id: str) -> Optional[QuickSummary]:
+        data = self._read_json(self._doc_dir(document_id) / "summary.json")
+        if isinstance(data, dict) and data:
+            return QuickSummary(**data)
+        return None

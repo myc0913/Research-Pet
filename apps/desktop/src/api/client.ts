@@ -74,6 +74,89 @@ export interface DeleteResponse {
   deleted: boolean;
 }
 
+// Provider types
+
+export interface ProviderTestRequest {
+  provider_name: string;
+  model: string;
+  base_url: string;
+  api_key: string;
+}
+
+export interface ProviderTestResponse {
+  success: boolean;
+  message: string;
+  model: string;
+  latency_ms: number;
+  error_code: string | null;
+}
+
+// Provider profile types (never contain api_key)
+
+export interface ProviderProfile {
+  profile_id: string;
+  name: string;
+  provider: string;
+  base_url: string;
+  model: string;
+  is_default: boolean;
+  has_api_key: boolean;
+  last_test_status: string | null;
+  last_tested_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProviderProfileCreate {
+  name: string;
+  provider: string;
+  base_url: string;
+  model: string;
+  is_default: boolean;
+  has_api_key: boolean;
+}
+
+export interface ProviderProfileUpdate {
+  name?: string;
+  provider?: string;
+  base_url?: string;
+  model?: string;
+  is_default?: boolean;
+  has_api_key?: boolean;
+  last_test_status?: string;
+  last_tested_at?: string;
+}
+
+// Summary types
+
+export interface SummarizeRequest {
+  provider_name: string;
+  model: string;
+  base_url: string;
+  api_key: string;
+}
+
+export interface QuickSummary {
+  document_id: string;
+  version_id: string;
+  title_or_filename: string;
+  one_sentence_summary: string;
+  research_problem: string;
+  method_overview: string;
+  key_contributions: string[];
+  limitations: string[];
+  confidence_note: string;
+  provider: string;
+  model: string;
+  token_usage: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface SummarizeResponse {
+  summary: QuickSummary | null;
+  diagnostics: Record<string, unknown>;
+}
+
 class ApiClient {
   private async request<T>(path: string, options?: RequestInit): Promise<T> {
     const res = await fetch(apiUrl(path), options);
@@ -127,6 +210,70 @@ class ApiClient {
     return this.request<DeleteResponse>(`/documents/${documentId}`, {
       method: "DELETE",
     });
+  }
+
+  // Providers
+
+  async testProvider(req: ProviderTestRequest): Promise<ProviderTestResponse> {
+    return this.request<ProviderTestResponse>("/providers/test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req),
+    });
+  }
+
+  // Provider profiles
+
+  async listProfiles(): Promise<ProviderProfile[]> {
+    return this.request<ProviderProfile[]>("/providers/profiles");
+  }
+
+  async createProfile(data: ProviderProfileCreate): Promise<ProviderProfile> {
+    return this.request<ProviderProfile>("/providers/profiles", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+  }
+
+  async updateProfile(profileId: string, data: ProviderProfileUpdate): Promise<ProviderProfile> {
+    return this.request<ProviderProfile>(`/providers/profiles/${profileId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+  }
+
+  async deleteProfile(profileId: string): Promise<{ profile_id: string; deleted: boolean }> {
+    return this.request<{ profile_id: string; deleted: boolean }>(`/providers/profiles/${profileId}`, {
+      method: "DELETE",
+    });
+  }
+
+  async setDefaultProfile(profileId: string): Promise<ProviderProfile> {
+    return this.request<ProviderProfile>(`/providers/profiles/${profileId}/set-default`, {
+      method: "POST",
+    });
+  }
+
+  // Summaries
+
+  async summarizeDocument(
+    documentId: string,
+    req: SummarizeRequest,
+  ): Promise<SummarizeResponse> {
+    return this.request<SummarizeResponse>(
+      `/documents/${documentId}/summarize`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(req),
+      },
+    );
+  }
+
+  async getSummary(documentId: string): Promise<QuickSummary> {
+    return this.request<QuickSummary>(`/documents/${documentId}/summary`);
   }
 }
 

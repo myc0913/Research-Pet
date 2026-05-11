@@ -1,15 +1,28 @@
 import { useEffect, useState } from "react";
-import { apiClient, type DocumentDetailResponse } from "../api/client";
+import { apiClient, type DocumentDetailResponse, type QuickSummary, type ProviderProfile } from "../api/client";
+import { getSecureKeyValue } from "../api/secureKeyStore";
 
 interface Props {
   documentId: string;
   onBack: () => void;
+  onGoToSettings: () => void;
 }
 
-export function DocumentDetailPage({ documentId, onBack }: Props) {
+export function DocumentDetailPage({ documentId, onBack, onGoToSettings }: Props) {
   const [doc, setDoc] = useState<DocumentDetailResponse | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [errorMessage, setErrorMessage] = useState("");
+
+  // Summarize state
+  const [summarizing, setSummarizing] = useState(false);
+  const [summary, setSummary] = useState<QuickSummary | null>(null);
+  const [summaryError, setSummaryError] = useState("");
+  const [summaryDiag, setSummaryDiag] = useState<Record<string, unknown> | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(true);
+
+  // Auto-loaded profile state
+  const [defaultProfile, setDefaultProfile] = useState<ProviderProfile | null>(null);
+  const [hasKey, setHasKey] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -33,6 +46,73 @@ export function DocumentDetailPage({ documentId, onBack }: Props) {
     load();
     return () => { cancelled = true; };
   }, [documentId]);
+
+  // Load default profile and existing summary on mount
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadProfileAndSummary() {
+      // Load default profile
+      try {
+        const profiles = await apiClient.listProfiles();
+        const def = profiles.find((p) => p.is_default) ?? profiles[0] ?? null;
+        if (!cancelled) setDefaultProfile(def);
+        if (def) {
+          const keyExists = await import("../api/secureKeyStore").then((m) =>
+            m.hasSecureKey(def.profile_id),
+          );
+          if (!cancelled) setHasKey(keyExists);
+        }
+      } catch {
+        // No profiles yet
+      }
+
+      // Load existing summary
+      try {
+        setSummaryLoading(true);
+        const existing = await apiClient.getSummary(documentId);
+        if (!cancelled) setSummary(existing);
+      } catch {
+        // No summary yet — that's fine
+      } finally {
+        if (!cancelled) setSummaryLoading(false);
+      }
+    }
+
+    loadProfileAndSummary();
+    return () => { cancelled = true; };
+  }, [documentId]);
+
+  const handleSummarize = async () => {
+    if (!defaultProfile) return;
+
+    setSummarizing(true);
+    setSummaryError("");
+    setSummary(null);
+    setSummaryDiag(null);
+
+    try {
+      const key = await getSecureKeyValue(defaultProfile.profile_id);
+      if (!key) {
+        setSummaryError("未找到 API Key，请在 AI 服务配置中保存 API Key。");
+        setSummarizing(false);
+        return;
+      }
+
+      const result = await apiClient.summarizeDocument(documentId, {
+        provider_name: defaultProfile.provider,
+        model: defaultProfile.model,
+        base_url: defaultProfile.base_url,
+        api_key: key,
+      });
+      setSummary(result.summary);
+      setSummaryDiag(result.diagnostics);
+    } catch (err) {
+      setSummaryError(err instanceof Error ? err.message : "总结生成失败");
+    } finally {
+      setSummarizing(false);
+    }
+  };
 
   if (status === "loading") {
     return (
@@ -118,6 +198,123 @@ export function DocumentDetailPage({ documentId, onBack }: Props) {
           </p>
         )}
       </div>
+
+      {/* Summarize section */}
+      {doc.status === "parsed" && (
+        <div style={{ marginTop: "1rem" }}>
+          {/* No profile configured */}
+          {!defaultProfile && !summary && (
+            <div style={{
+              background: "rgba(255,255,255,0.05)",
+              borderRadius: 12,
+              padding: "1.25rem",
+              textAlign: "center",
+            }}>
+              <p style={{ color: "#a0b4c8", marginBottom: "0.75rem" }}>
+                尚未配置 AI 服务。请先设置 API 服务商和密钥。
+              </p>
+              <button onClick={onGoToSettings} style={summarizeButtonStyle}>
+                前往配置 AI 服务
+              </button>
+            </div>
+          )}
+
+          {/* Profile exists but no key */}
+          {defaultProfile && !hasKey && !summary && (
+            <div style={{
+              background: "rgba(255,255,255,0.05)",
+              borderRadius: 12,
+              padding: "1.25rem",
+              textAlign: "center",
+            }}>
+              <p style={{ color: "#a0b4c8", marginBottom: "0.5rem" }}>
+                检测到默认配置「{defaultProfile.name}」
+                ({defaultProfile.provider} · {defaultProfile.model})，但尚未保存 API Key。
+              </p>
+              <button onClick={onGoToSettings} style={summarizeButtonStyle}>
+                前往保存 API Key
+              </button>
+            </div>
+          )}
+
+          {/* Ready to summarize */}
+          {defaultProfile && hasKey && !summary && !summarizing && (
+            <div style={{
+              background: "rgba(255,255,255,0.05)",
+              borderRadius: 12,
+              padding: "1.25rem",
+            }}>
+              <div style={{ color: "#6b7f95", fontSize: "0.8rem", marginBottom: "0.75rem" }}>
+                使用默认配置：{defaultProfile.name} · {defaultProfile.provider} · {defaultProfile.model}
+                {" "}
+                <button
+                  onClick={onGoToSettings}
+                  style={{ background: "none", border: "none", color: "#5a8f6c", cursor: "pointer", fontSize: "0.8rem", textDecoration: "underline" }}
+                >
+                  更改
+                </button>
+              </div>
+              <button
+                onClick={handleSummarize}
+                style={summarizeButtonStyle}
+              >
+                📖 让咕咕快速读一下
+              </button>
+            </div>
+          )}
+
+          {/* Summarizing */}
+          {summarizing && (
+            <div style={{
+              background: "rgba(255,255,255,0.05)",
+              borderRadius: 12,
+              padding: "1.5rem",
+              textAlign: "center",
+            }}>
+              <div style={{ fontSize: "2rem", animation: "bounce 1s infinite" }}>🐧</div>
+              <p style={{ color: "#6b7f95", marginTop: "0.5rem" }}>咕咕正在阅读中，请稍候...</p>
+            </div>
+          )}
+
+          {summaryError && (
+            <div style={{
+              marginTop: "0.75rem", padding: "0.75rem", borderRadius: 8,
+              background: "rgba(217,83,79,0.12)", border: "1px solid rgba(217,83,79,0.3)",
+              color: "#d9534f", fontSize: "0.85rem",
+            }}>
+              {summaryError}
+              {summaryError.includes("API Key") && (
+                <button
+                  onClick={onGoToSettings}
+                  style={{
+                    background: "none", border: "none", color: "#5a8f6c",
+                    cursor: "pointer", fontSize: "0.85rem", textDecoration: "underline",
+                    display: "block", marginTop: "0.5rem",
+                  }}
+                >
+                  前往配置 API Key →
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Summary card */}
+          {summary && (
+            <SummaryCard
+              summary={summary}
+              diagnostics={summaryDiag}
+              profile={defaultProfile}
+            />
+          )}
+        </div>
+      )}
+
+      {/* Loading existing summary */}
+      {summaryLoading && !summary && doc.status === "parsed" && (
+        <div style={{ textAlign: "center", color: "#6b7f95", fontSize: "0.8rem", marginTop: "0.5rem" }}>
+          检查已有总结...
+        </div>
+      )}
     </div>
   );
 }
@@ -127,6 +324,80 @@ function MetaRow({ label, value }: { label: string; value: React.ReactNode }) {
     <div style={{ display: "flex", marginBottom: "0.35rem", fontSize: "0.85rem" }}>
       <span style={{ color: "#6b7f95", width: 100, flexShrink: 0 }}>{label}</span>
       <span style={{ color: "#c8d6e5" }}>{value}</span>
+    </div>
+  );
+}
+
+function SummaryCard({
+  summary,
+  diagnostics,
+  profile,
+}: {
+  summary: QuickSummary;
+  diagnostics: Record<string, unknown> | null;
+  profile: ProviderProfile | null;
+}) {
+  return (
+    <div style={{
+      background: "rgba(90,143,108,0.08)",
+      border: "1px solid rgba(90,143,108,0.2)",
+      borderRadius: 12,
+      padding: "1rem 1.25rem",
+    }}>
+      <h3 style={{ color: "#5cb85c", fontSize: "1rem", marginBottom: "0.75rem" }}>
+        📖 快速总结
+      </h3>
+
+      <SummaryField label="一句话总结" value={summary.one_sentence_summary} />
+      {summary.research_problem && <SummaryField label="研究问题" value={summary.research_problem} />}
+      {summary.method_overview && <SummaryField label="方法概述" value={summary.method_overview} />}
+      {summary.key_contributions.length > 0 && (
+        <SummaryListField label="主要贡献" items={summary.key_contributions} />
+      )}
+      {summary.limitations.length > 0 && (
+        <SummaryListField label="局限性" items={summary.limitations} />
+      )}
+      <SummaryField label="置信度" value={
+        summary.confidence_note === "sufficient_context" ? "✓ 上下文充分"
+          : summary.confidence_note === "partial_context" ? "⚠ 上下文部分充分"
+          : "✗ 上下文不足"
+      } />
+
+      <div style={{ marginTop: "0.5rem", color: "#4a5f75", fontSize: "0.7rem" }}>
+        {summary.provider} · {summary.model}
+        {profile && ` · 配置: ${profile.name}`}
+      </div>
+
+      {diagnostics && (
+        <details style={{ marginTop: "0.5rem" }}>
+          <summary style={{ color: "#4a5f75", fontSize: "0.7rem", cursor: "pointer" }}>
+            诊断信息
+          </summary>
+          <pre style={{ fontSize: "0.65rem", color: "#4a5f75", whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
+            {JSON.stringify(diagnostics, null, 2)}
+          </pre>
+        </details>
+      )}
+    </div>
+  );
+}
+
+function SummaryField({ label, value }: { label: string; value: string }) {
+  return (
+    <div style={{ marginBottom: "0.5rem" }}>
+      <span style={{ color: "#6b7f95", fontSize: "0.75rem", fontWeight: 600 }}>{label}</span>
+      <p style={{ color: "#c8d6e5", fontSize: "0.85rem", margin: "0.15rem 0 0 0", lineHeight: 1.6 }}>{value}</p>
+    </div>
+  );
+}
+
+function SummaryListField({ label, items }: { label: string; items: string[] }) {
+  return (
+    <div style={{ marginBottom: "0.5rem" }}>
+      <span style={{ color: "#6b7f95", fontSize: "0.75rem", fontWeight: 600 }}>{label}</span>
+      <ul style={{ color: "#c8d6e5", fontSize: "0.85rem", margin: "0.15rem 0 0 0", paddingLeft: "1.25rem", lineHeight: 1.6 }}>
+        {items.map((item, i) => <li key={i}>{item}</li>)}
+      </ul>
     </div>
   );
 }
@@ -170,4 +441,15 @@ const backButtonStyle: React.CSSProperties = {
   padding: "0.4rem 0.8rem",
   cursor: "pointer",
   fontSize: "0.85rem",
+};
+
+const summarizeButtonStyle: React.CSSProperties = {
+  background: "#5a8f6c",
+  border: "none",
+  color: "#fff",
+  borderRadius: 8,
+  padding: "0.6rem 1.5rem",
+  cursor: "pointer",
+  fontSize: "0.95rem",
+  fontWeight: 600,
 };

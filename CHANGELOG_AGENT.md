@@ -434,3 +434,354 @@ Start Phase 2 Provider + Quick Summary with provider configuration, secure key s
 
 ### Do Not Repeat
 Do not expand Phase 2 into OCR, layout parsing, embeddings, Evidence Layer, Ask This Paper, or autonomous-agent workflow work.
+
+---
+
+## 2026-05-11 — Phase 2-A / Provider Configuration + Quick Summary
+
+### Goal
+Implement the first AI-provider loop: configure/test an API LLM provider, then generate a schema-validated quick summary for a parsed PDF.
+
+### Files Changed
+- `apps/backend/research_pet/schemas/provider.py`: new — ProviderTestRequest, ProviderTestResponse Pydantic models.
+- `apps/backend/research_pet/schemas/summary.py`: new — QuickSummary, SummarizeRequest, SummarizeResponse Pydantic models.
+- `apps/backend/research_pet/providers/__init__.py`: new — providers package init.
+- `apps/backend/research_pet/providers/llm_client.py`: new — OpenAI-compatible async LLM client with classified ProviderError (auth, timeout, connection, status, generic).
+- `apps/backend/research_pet/services/provider_service.py`: new — test_provider() using LLM client.
+- `apps/backend/research_pet/services/summarize_service.py`: new — full pipeline: load chunks → context pack → LLM → JSON parse → Pydantic validation → persist.
+- `apps/backend/research_pet/api/providers.py`: new — POST /api/providers/test.
+- `apps/backend/research_pet/api/summaries.py`: new — POST /api/documents/{id}/summarize.
+- `apps/backend/research_pet/main.py`: registered providers + summaries routers.
+- `apps/backend/research_pet/core/paths.py`: added summaries_dir derived path.
+- `apps/backend/research_pet/repositories/document_repo.py`: added save_summary(), get_summary().
+- `apps/backend/tests/test_provider.py`: new — 5 tests (success, auth failure, connection failure, timeout, key redacted).
+- `apps/backend/tests/test_summary.py`: new — 9 tests (success, JSON parse failure, validation failure, empty context, nonexistent doc, key redacted, provider failure during summary, persistence, markdown fence stripping).
+- `requirements.txt`: added openai>=1.0.
+- `apps/backend/pyproject.toml`: added openai>=1.0.
+- `apps/desktop/src/api/client.ts`: added provider/summary types and testProvider(), summarizeDocument() methods.
+- `apps/desktop/src/pages/ProviderSettingsPage.tsx`: new — provider selector, model/base_url/api_key inputs, test connection button with success/failure display.
+- `apps/desktop/src/pages/HomePetPage.tsx`: added "AI 服务配置" button linking to settings page.
+- `apps/desktop/src/pages/DocumentDetailPage.tsx`: added summarize button, inline provider config panel, structured summary card with hidden diagnostics.
+- `apps/desktop/src/App.tsx`: added settings page route.
+- `CONFIG_REGISTRY.md`: updated provider/summary config keys to "done" status, added summaries_dir, updated derived layout.
+- `PROJECT_MAP.md`: updated current status, module maps, API surface, data flow, known limitations, update log.
+
+### Design Decisions
+- Used `openai` SDK directly instead of LiteLLM — all target providers (LongCat, OpenAI, DeepSeek, custom) are OpenAI-compatible.
+- API keys passed per-request (transient) — no Tauri secure store implemented yet. Gap documented in PROJECT_MAP.md.
+- Provider config per-request — no persisted provider config yet.
+- Quick summary persisted as summary.json alongside document data using existing JSON persistence pattern.
+- Context pack built from chunks with page markers and token budget (8000 token cap).
+- Markdown code fence stripping in JSON parse for LLMs that wrap output.
+
+### Tests Run
+- Backend: `cd apps/backend && python -m pytest tests/ -q` — 38/38 passed.
+- Frontend: `cd apps/desktop && npx vitest --run` — 10/10 passed.
+- TypeScript: `cd apps/desktop && npx tsc --noEmit` — clean.
+
+### Not Run / Failed
+- Manual smoke (start backend, configure provider, test connection, import PDF, generate summary) — not run; requires GUI + backend startup + real API key.
+- Ollama is not used for LLM generation (per Phase 2-A rules).
+- Vector/embedding not touched; remains optional.
+
+### Known Risks
+- API keys are transient — lost on page refresh/browser close. Secure store needed before wider use.
+- No provider config persistence — user must re-enter settings each session.
+- Context pack uses rough token estimate (chars // 4), not a real tokenizer.
+- Page-level chunking may produce coarse context for long papers.
+
+### PROJECT_MAP.md Update
+- Updated current phase to 2-A, module maps, API surface (2 new endpoints), data flow (quick summary flow), known limitations, and update log.
+
+### Next Suggested Task
+- Implement Tauri secure key store for API key persistence.
+- Add persisted provider configuration.
+- Refine chunking strategy for Phase 3 Evidence Layer.
+
+### Do Not Repeat
+Do not use `**diagnostics` after explicit dict keys in Python — the unpack overwrites earlier keys since it's processed last.
+Do not patch module-level attributes for locally-imported modules (patch at the package level instead).
+
+---
+
+## 2026-05-11 — Phase 2-B / Provider Profile Persistence + Secure API Key Storage
+
+### Goal
+Persist provider configuration so users configure the API provider once, then future AI reading / quick summary calls reuse the saved provider profile automatically. Separate non-secret profile data from secret API keys.
+
+### Files Changed
+- `apps/backend/research_pet/schemas/provider.py`: added ProviderProfile, ProviderProfileCreate, ProviderProfileUpdate schemas (never include api_key).
+- `apps/backend/research_pet/repositories/provider_profile_repo.py`: new — JSON persistence for provider profiles under <data_dir>/config/profiles.json.
+- `apps/backend/research_pet/services/provider_profile_service.py`: new — CRUD business logic with single-default invariant enforcement.
+- `apps/backend/research_pet/api/providers.py`: added 5 profile endpoints (GET/POST profiles, PATCH/DELETE profile, POST set-default). Existing test endpoint unchanged.
+- `apps/backend/research_pet/api/summaries.py`: added GET /api/documents/{id}/summary for retrieving existing summaries.
+- `apps/backend/research_pet/core/paths.py`: added config_dir derived path.
+- `apps/desktop/src-tauri/Cargo.toml`: added keyring crate v3 for OS credential store access.
+- `apps/desktop/src-tauri/src/commands.rs`: added set_secure_key, get_secure_key, get_secure_key_value, delete_secure_key Tauri commands.
+- `apps/desktop/src-tauri/src/lib.rs`: registered 4 new secure key Tauri commands.
+- `apps/desktop/src/api/client.ts`: added provider profile types and CRUD methods, getSummary method.
+- `apps/desktop/src/api/secureKeyStore.ts`: new — wraps Tauri invoke calls for secure key storage with transient in-memory fallback for dev mode.
+- `apps/desktop/src/pages/ProviderSettingsPage.tsx`: full rewrite — loads saved profiles, CRUD, secure key save/delete/test, default selection, key status display.
+- `apps/desktop/src/pages/DocumentDetailPage.tsx`: auto-loads default profile + checks secure key + loads existing summary on mount; friendly prompts for missing config/key.
+- `apps/desktop/src/App.tsx`: DocumentDetailPage now receives onGoToSettings prop.
+- `apps/backend/tests/test_provider_profiles.py`: new — 15 tests covering profile CRUD, default uniqueness, no api_key leakage, provider test still works, summarize still works, summary retrieval.
+- `CONFIG_REGISTRY.md`: added RP_CONFIG_DIR, RP_PROVIDER_PROFILES; updated API key entries to note keyring storage; marked secure_key_store as done.
+- `PROJECT_MAP.md`: updated current phase to 2-B, module maps, API surface, data flows, known limitations, update log.
+
+### Storage Design
+- **Non-secret profiles**: JSON array at <data_dir>/config/profiles.json, managed by backend API. Contains name, provider, base_url, model, is_default, has_api_key (bool flag), test status. Never contains api_key.
+- **API keys**: Stored via Tauri keyring crate → OS credential manager (Windows Credential Manager, macOS Keychain, Linux Secret Service). Frontend retrieves key at call time, passes to backend per request. Backend never persists keys.
+- **Transient fallback**: In dev mode (browser without Tauri), a transient in-memory Map stores keys for the session. This is explicitly a dev fallback, not production storage.
+
+### Design Decisions
+- Backend owns non-secret profile persistence; Tauri owns secret storage. Clear separation of concerns.
+- Single-default enforced at service layer: when a new profile is set as default, all others are cleared.
+- has_api_key is a boolean flag on the profile, set by frontend after successful secure key storage. Backend trusts the frontend for this value.
+- Provider test and summarize endpoints remain compatible with direct api_key per request (backward compatible).
+- secureKeyStore.ts lazily imports @tauri-apps/api to avoid crashes in pure browser dev mode.
+- keyring crate v3 used for cross-platform OS credential store access. Entry::new returns Result (handles backend errors).
+
+### Tests Run
+- Backend: `cd apps/backend && python -m pytest tests/ -q` — 53/53 passed (38 existing + 15 new).
+- Frontend: `cd apps/desktop && npx vitest --run` — 10/10 passed.
+- TypeScript: `cd apps/desktop && npx tsc --noEmit` — clean.
+
+### Not Run / Failed
+- `cargo check`: not run in this sandbox (historically blocked by Tauri target permissions). keyring crate compilation must be verified outside sandbox.
+- `npm run tauri build`: not run (blocked by cargo check dependency).
+- Manual smoke: not run (requires GUI, backend startup, real API key, and Tauri secure store).
+
+### Known Risks
+- keyring crate compilation not verified in sandbox. If keyring v3 API differs, commands.rs may need adjustment.
+- OS credential store access may behave differently across Windows/macOS/Linux — manual smoke on each platform needed.
+- Transient in-memory dev fallback means keys are lost on page refresh in dev mode — acceptable for dev, not for release.
+- If Tauri secure store fails at runtime (e.g., OS credential store unavailable), the error surfaces as "无法保存 API Key" to the user.
+
+### PROJECT_MAP.md Update
+- Updated to Phase 2-B, 53/53 tests, new modules, new API endpoints, new data flows, updated limitations.
+
+### Next Suggested Task
+- Rebuild Tauri app outside sandbox: `cargo check`, then `npm run tauri build`, then manual smoke of the full provider persistence loop.
+- Phase 3: Evidence Layer and Deep Reading Report.
+
+### Do Not Repeat
+- Do not leak api_key in any backend response, log, or persisted file.
+- Do not import @tauri-apps/api at module top-level in frontend code that also runs in browser dev mode — use dynamic import.
+- Do not pass `&String` to keyring v3 `set_secret` — it expects `&[u8]`. Use `.as_bytes()`.
+- Do not assume keyring `get_secret` returns `String` — it returns `Vec<u8>` in v3. Use `String::from_utf8`.
+
+---
+
+## 2026-05-11 — Phase 2-B / Keyring v3.6.3 API Compatibility Fix
+
+### Goal
+Fix Rust compile errors in Tauri secure key commands caused by keyring v3 API mismatch. The original code used keyring v2-style APIs (`set_secret(&String)`, `get_secret() -> String`) but the project depends on keyring v3.6.3 where `set_secret` takes `&[u8]` and `get_secret` returns `Vec<u8>`.
+
+### Root Cause
+keyring v3.6.3 made breaking API changes from v2:
+- `Entry::new` is now fallible (returns `Result<Entry, Error>`)
+- `set_secret` expects `&[u8]`, not `&str`/`&String`
+- `get_secret` returns `Result<Vec<u8>, Error>`, not `Result<String, Error>`
+- `delete_password` renamed to `delete_credential`
+
+### Files Changed
+- `apps/desktop/src-tauri/src/commands.rs`: updated all 4 secure key commands for keyring v3.6.3 API; removed unused `SecureKeyArgs` struct and `Deserialize` import.
+
+### Rust API Compatibility Fix
+| Command | Before (broken) | After (fixed) |
+|---|---|---|
+| `set_secure_key` | `entry.set_secret(&secret)` | `entry.set_secret(secret.as_bytes())` |
+| `get_secure_key_value` | `entry.get_secret().map_err(...)` → `Result<String, String>` | `entry.get_secret()` → `String::from_utf8(secret_bytes)` |
+| `get_secure_key` | No change needed (already used `_secret` binding, just renamed to `_secret_bytes`) | Added `.map_err` for `Entry::new` fallibility |
+| `delete_secure_key` | No API change needed | Added `.map_err` for `Entry::new` fallibility |
+| All commands | `Entry::new(...).map_err(\|e\| e.to_string())` — generic error | Improved error messages distinguishing entry creation failure from operation failure |
+
+### Tests Run
+- `cargo check`: 0 errors, 0 warnings.
+- `npx tsc --noEmit`: clean.
+- Backend: `python -m pytest tests/ -q` — 53/53 passed.
+- Frontend: `npx vitest --run` — 10/10 passed.
+
+### Not Run / Failed
+- `npm run tauri dev`: not run in sandbox (requires GUI + full Tauri runtime). Manual smoke pending outside sandbox.
+
+### Known Risks
+- `delete_credential` method name confirmed correct for keyring v3.6.3 via cargo check. If keyring is downgraded to v2 in future, this will break.
+- UTF-8 decode failure path in `get_secure_key_value` is untested — would only trigger if non-UTF-8 bytes are stored in the credential store.
+
+### Acceptance Gate Result
+- [x] Rust side compiles with keyring 3.6.3.
+- [x] Tauri secure key commands are registered.
+- [x] cargo check passes with 0 warnings.
+- [ ] Saving API key no longer triggers invoke undefined. (pending manual tauri dev smoke)
+- [ ] API key stored only through OS credential manager in Tauri runtime. (pending manual smoke)
+
+### Next Suggested Task
+Run `npm run tauri dev` outside sandbox and complete the manual smoke checklist from the Phase 2-B entry.
+
+---
+
+## 2026-05-11 — Phase 2-B / Read-Back Verification and False-Saved-State Fix
+
+### Goal
+Fix the blocking bug where `set_secure_key` returned success but `get_secure_key_value` immediately failed with "No matching entry found in secure storage", causing the frontend to display a false "key saved" state and provider test to fail.
+
+### Root Cause
+Three compounding issues:
+
+1. **No read-back verification in Rust**: `set_secure_key` called `entry.set_secret()` which returned `Ok(())` on Windows even though the credential wasn't actually retrievable via `get_secret`. The function trusted the write return value unconditionally.
+
+2. **No read-back verification in frontend**: `handleSaveKey` in ProviderSettingsPage called `await setSecureKey(...)` and immediately set `keySaved=true` without verifying the key could be read back. It then updated the backend profile with `has_api_key: true` based on this false success.
+
+3. **No canonical identity helper**: Service and account strings were constructed in multiple places without a single source of truth. If the service constant ever diverged between set and get calls, the credential target would mismatch.
+
+### Files Changed
+- `apps/desktop/src-tauri/src/commands.rs`: `set_secure_key` now creates a fresh `Entry::new` after write and calls `get_secret` to verify roundtrip. Returns `Err` if read-back fails or value mismatches. All commands now log `service=<value> account=<value>` at every step. Never logs the secret.
+- `apps/desktop/src/api/secureKeyStore.ts`: Added canonical `getKeyIdentity(profileId)` helper returning `{service, account}`. All functions use this helper internally. Service constant changed to `"research-pet-provider-api-key"` for clarity.
+- `apps/desktop/src/pages/ProviderSettingsPage.tsx`: `handleSaveKey` now: (1) calls `setSecureKey`, (2) calls `getSecureKeyValue` for read-back, (3) compares value, (4) only sets `keySaved=true` and updates `has_api_key` if read-back matches. On failure, shows a clear error and does not mark key as saved.
+
+### Key Identity Design
+```
+getKeyIdentity(profileId) → { service: "research-pet-provider-api-key", account: profileId }
+```
+All secure key operations (set, get, getValue, delete, hasKey) use this single function. No caller constructs service or account strings directly.
+
+### Read-Back Verification Design
+```
+set_secure_key(service, account, secret):
+  1. Entry::new → set_secret(secret.as_bytes())  // write
+  2. Entry::new (fresh) → get_secret()           // read-back
+  3. Compare read_back_bytes == secret.as_bytes() // verify
+  4. Return Ok only if all steps succeed
+```
+If the roundtrip fails at any step, the error message identifies exactly which step failed (write, read-back, or value mismatch) with the service and account values logged.
+
+### Tests Run
+- `cargo check`: 0 errors, 0 warnings.
+- `npx tsc --noEmit`: clean.
+- Backend: `python -m pytest tests/ -q` — 53/53 passed.
+- Frontend: `npx vitest --run` — 10/10 passed.
+
+### Not Run / Failed
+- `npm run tauri dev`: not run in sandbox (requires GUI). Manual smoke must verify the read-back path on actual Windows Credential Manager.
+
+### Known Risks
+- If keyring v3.6.3 on Windows has a systemic issue where `CredWriteW` succeeds but `CredReadW` fails for the same target, the read-back will now surface a clear error instead of silently failing. The underlying storage issue may need a keyring version bump or alternative Windows credential API.
+- The read-back verification uses a fresh `Entry::new` to match real-world retrieval behavior. If the fresh entry constructs a different target than the original entry due to a keyring bug, this will produce a false negative.
+
+### Acceptance Gate Result
+- [x] set_secure_key cannot return success unless immediate read-back succeeds.
+- [x] Frontend no longer displays false "key saved".
+- [x] Canonical identity helper used by all secure key callers.
+- [x] Rust logs include service and account for every operation.
+- [ ] get_secure_key_value after save succeeds using the same service/account. (pending manual tauri dev smoke)
+- [ ] Provider test can use the saved key without re-entering it. (pending manual smoke)
+
+### Next Suggested Task
+Run `npm run tauri dev` outside sandbox and verify:
+1. The read-back verification log messages appear in the terminal.
+2. If read-back succeeds, key is marked saved and provider test works.
+3. If read-back fails, the error message clearly identifies the failure point.
+
+---
+
+## 2026-05-11 — Phase 2-B / Windows Keyring Password Backend Fix
+
+### Goal
+Fix the Windows secure API key storage path after identity was confirmed consistent but fresh-entry read-back still failed with `No matching entry found in secure storage`.
+
+### Root Cause
+Two backend details were wrong for this use case:
+- API keys are UTF-8 strings, so the Rust commands should use keyring's password API (`set_password` / `get_password`) rather than the binary secret API.
+- keyring v3 has no default native credential-store feature. Without `windows-native`, Windows can fall back to the mock credential store, where a write on one fresh `Entry` is not readable from another fresh `Entry`.
+
+### Files Changed
+- `apps/desktop/src-tauri/src/commands.rs`: switched set/check/get/read-back paths to `set_password` / `get_password`; kept `delete_credential`; kept service/account logging without logging secrets.
+- `apps/desktop/src-tauri/Cargo.toml`: enabled keyring `windows-native` feature.
+- `apps/desktop/src-tauri/Cargo.lock`: resolved keyring with `byteorder`, `windows-sys 0.60.2`, and `zeroize` for the Windows native backend.
+- `PROJECT_MAP.md`: recorded the backend decision, verification limits, and remaining manual smoke.
+- `CHANGELOG_AGENT.md`: added this entry.
+
+### Design Decisions
+- Kept provider profile identity unchanged: `service=research-pet-provider-api-key`, `account=<provider_profile_id>`.
+- Kept immediate fresh-entry read-back verification in Rust before returning success.
+- Enabled only the Windows native backend in this narrow fix; macOS/Linux feature behavior was left unchanged.
+
+### Tests Run
+- Command: `cargo fmt --check`
+  Result: passed
+  Notes: Rust formatting clean after applying `cargo fmt`.
+- Command: `cargo check`
+  Result: failed before Rust type-checking
+  Notes: sandbox denied writes under `apps/desktop/src-tauri/target` and tauri-build returned Windows access denied.
+- Command: `cargo check` with fresh `CARGO_TARGET_DIR`
+  Result: failed before Rust type-checking
+  Notes: cargo could not read `apps/desktop/src-tauri/.pytest_cache` due access denied while fingerprinting the package.
+
+### Not Run / Failed
+- Command: `cargo check` escalated retry
+  Result: not run
+  Notes: automatic approval review timed out twice.
+- Command: `npm run tauri dev`
+  Result: not run
+  Notes: GUI escalation review timed out twice.
+
+### Known Risks
+- Manual Windows Tauri smoke is still required to verify Credential Manager write/read persistence and provider test with the saved key.
+- A temporary `apps/desktop/src-tauri/codex-target-check/` directory was created during verification; deletion approval timed out, so it may need manual cleanup.
+
+### PROJECT_MAP.md Update
+- Updated current status/risk, known limitations, and update log for the Windows keyring password-backend fix.
+
+### Next Suggested Task
+Run `npm run tauri dev` locally, save an API key in Provider Settings, confirm `password write ok` and `read-back ok` logs, restart Tauri dev, and verify the key remains readable.
+
+---
+
+## 2026-05-11 — Phase 2-B / Closeout Verification and Hygiene
+
+### Goal
+Record the confirmed Windows Tauri dev secure-key smoke result, verify the credential backend patch stayed narrow, and clean the temporary Codex Cargo target directory if possible.
+
+### Files Changed
+- `PROJECT_MAP.md`: recorded manual Windows Tauri smoke PASS and updated remaining verification risks.
+- `ROADMAP.md`: marked valid-key saved-provider test and restart persistence as manually passed.
+- `CHANGELOG_AGENT.md`: added this closeout entry.
+
+### Verification Summary
+- Confirmed `apps/desktop/src-tauri/Cargo.toml` uses `keyring = { version = "3", features = ["windows-native"] }`.
+- Confirmed `apps/desktop/src-tauri/src/commands.rs` uses `set_password` / `get_password` for API keys.
+- Confirmed fresh-entry read-back verification remains before `set_secure_key` returns success.
+- Confirmed `delete_secure_key` still uses `delete_credential`.
+- Confirmed provider profile/frontend summary logic was not modified.
+
+### Manual Smoke Recorded
+- Provider profile can be saved.
+- API key can be saved through Tauri / Windows Credential Manager.
+- `set_secure_key` logs `password write ok, starting read-back` and `read-back ok`.
+- After app restart, the saved key still exists and can be reused.
+- Provider test works with the saved key.
+
+### Cleanup
+- Verified `apps/desktop/src-tauri/codex-target-check/` contains only the temporary Cargo target content created during Codex verification (`debug/` and `.rustc_info.json`).
+- Removal was attempted, but the approval review timed out twice, so the directory remains.
+
+### Tests Run
+- Command: `npx tsc --noEmit`
+  Result: passed.
+- Command: `cargo check`
+  Result: failed before Rust type-checking.
+  Notes: sandbox denied writes under `apps/desktop/src-tauri/target`; escalated retries timed out twice.
+- Command: `npx vitest --run`
+  Result: failed before tests ran.
+  Notes: Vite/Vitest could not spawn esbuild (`spawn EPERM`); escalated retries timed out twice.
+
+### Known Risks
+- Full automated Rust compile and Vitest verification still need an unrestricted local run.
+- Quick summary generation without re-entering config remains a separate Phase 2 manual smoke item.
+
+### PROJECT_MAP.md Update
+- Updated current status, secure-key manual acceptance, known limitations, and update log.
+
+### Next Suggested Task
+Run the remaining unrestricted checks locally, then manually smoke quick summary generation with the saved provider profile/key.

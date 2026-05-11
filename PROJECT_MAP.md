@@ -7,11 +7,11 @@
 
 | Field | Value |
 |---|---|
-| Current Phase | Phase 2 — Provider configuration and quick summary (Phase 1 accepted) |
-| Current Milestone | Phase 1 manual acceptance PASS; Phase 2 not started |
+| Current Phase | Phase 2-B — Provider profile persistence + secure API key storage (implemented) |
+| Current Milestone | Phase 2-B secure API key storage manual Windows smoke passed; quick summary manual smoke pending |
 | Last Updated | 2026-05-11 |
-| Last Task | Phase 1 closeout review and parser/chunking risk documentation |
-| Current Risk Level | Low: Phase 1 manual smoke PASS; page-level chunking and non-layout extraction risks documented as non-blocking for Phase 1 |
+| Last Task | Phase 2-B closeout verification and hygiene |
+| Current Risk Level | Medium-low: Windows Tauri secure key runtime smoke passed; cargo check and Vitest remain blocked in this sandbox by access/spawn permissions |
 
 ## 1. Product Boundary Snapshot
 
@@ -116,8 +116,17 @@ Update this section after scaffolding.
 | documents API | `apps/backend/research_pet/api/documents.py` | document endpoints (import, list, detail, parse, delete) | parsing implementation | done |
 | document service | `apps/backend/research_pet/services/document_service.py` | document import/parse/workflows | raw SQL outside repositories | done |
 | repositories | `apps/backend/research_pet/repositories/document_repo.py` | JSON file persistence for documents/versions/chunks | LLM calls | done |
-| providers | `apps/backend/research_pet/providers/` | LLM/external provider adapters | UI decisions | future |
-| schemas | `apps/backend/research_pet/schemas/document.py` | Document, DocumentVersion, Chunk Pydantic contracts | runtime side effects | done |
+| providers | `apps/backend/research_pet/providers/` | LLM client adapter with error classification | UI decisions | done |
+| schemas/document | `apps/backend/research_pet/schemas/document.py` | Document, DocumentVersion, Chunk Pydantic contracts | runtime side effects | done |
+| schemas/provider | `apps/backend/research_pet/schemas/provider.py` | ProviderTestRequest, ProviderTestResponse | runtime side effects | done |
+| schemas/summary | `apps/backend/research_pet/schemas/summary.py` | QuickSummary, SummarizeRequest, SummarizeResponse | runtime side effects | done |
+| provider service | `apps/backend/research_pet/services/provider_service.py` | test_provider via LLM client | persistence | done |
+| summary service | `apps/backend/research_pet/services/summarize_service.py` | context pack → LLM → parse → validate → persist | LLM calls directly (uses providers) | done |
+| providers API | `apps/backend/research_pet/api/providers.py` | POST /api/providers/test | business logic | done |
+| summaries API | `apps/backend/research_pet/api/summaries.py` | POST /api/documents/{id}/summarize, GET /api/documents/{id}/summary | business logic | done |
+| provider profile schema | `apps/backend/research_pet/schemas/provider.py` | ProviderProfile, ProviderProfileCreate, ProviderProfileUpdate | runtime side effects | done |
+| provider profile repo | `apps/backend/research_pet/repositories/provider_profile_repo.py` | JSON persistence for provider profiles | LLM calls | done |
+| provider profile service | `apps/backend/research_pet/services/provider_profile_service.py` | profile CRUD, default-profile uniqueness | direct persistence outside repo | done |
 
 ## 4. Frontend Module Map
 
@@ -130,6 +139,9 @@ Update this section after scaffolding.
 | pages | `apps/desktop/src/pages/` | route-level UI orchestration (home, library, detail) | backend assumptions | done |
 | components | `apps/desktop/src/components/` | reusable UI | data persistence | done |
 | pet UI | `apps/desktop/src/features/pet/` | pet state/visual behavior | provider logic | done |
+| pages/provider | `apps/desktop/src/pages/ProviderSettingsPage.tsx` | provider config UI with test connection | backend assumptions | done |
+| pages/detail | `apps/desktop/src/pages/DocumentDetailPage.tsx` | + summarize button, inline config, result display | backend assumptions | done |
+| secure key store | `apps/desktop/src/api/secureKeyStore.ts` | Tauri keyring invoke wrapper with dev fallback | secret storage in localStorage | done |
 | stores | `apps/desktop/src/stores/` | shared UI state | direct file operations | future |
 
 ## 5. Tauri Module Map
@@ -137,7 +149,7 @@ Update this section after scaffolding.
 | Module | Path | Responsibility | Must Not Do | Status |
 |---|---|---|---|---|
 | Tauri config | `apps/desktop/src-tauri/tauri.conf.json` | app identity, bundle config | app secrets | done |
-| commands | `apps/desktop/src-tauri/src/commands.rs` | backend status, path helper | reading pipeline | done |
+| commands | `apps/desktop/src-tauri/src/commands.rs` | backend status, path helper, secure key store | reading pipeline | done |
 | sidecar manager | `apps/desktop/src-tauri/src/sidecar.rs` | release backend sidecar lifecycle | PDF parsing | implemented; Phase 0 release close smoke passed by final manual acceptance |
 
 ## 6. API Surface
@@ -155,6 +167,14 @@ Current API contract should match `docs/contracts/API_CONTRACT.md`.
 | GET | `/api/documents/{document_id}` | documents API | done | document detail + text preview |
 | POST | `/api/documents/{document_id}/parse` | documents API | done | parse an imported document |
 | DELETE | `/api/documents/{document_id}` | documents API | done | delete document and raw files |
+| POST | `/api/providers/test` | providers API | done | test LLM provider connection |
+| GET | `/api/providers/profiles` | providers API | done | list saved provider profiles (no api_key) |
+| POST | `/api/providers/profiles` | providers API | done | create provider profile |
+| PATCH | `/api/providers/profiles/{profile_id}` | providers API | done | update provider profile |
+| DELETE | `/api/providers/profiles/{profile_id}` | providers API | done | delete provider profile |
+| POST | `/api/providers/profiles/{profile_id}/set-default` | providers API | done | set profile as default |
+| POST | `/api/documents/{document_id}/summarize` | summaries API | done | generate quick summary from parsed PDF |
+| GET | `/api/documents/{document_id}/summary` | summaries API | done | retrieve existing quick summary |
 
 ## 7. Data Flow Map
 
@@ -186,6 +206,63 @@ User clicks upload / file picker
   → saves chunks to JSON persistence
   → updates document status to "parsed"
 → frontend refreshes document list
+```
+
+### Quick Summary Flow (Phase 2-B)
+
+```text
+User opens document detail
+→ frontend loads default provider profile from GET /api/providers/profiles
+→ frontend checks secure key exists via Tauri get_secure_key command
+→ frontend loads existing summary via GET /api/documents/{id}/summary
+  → if summary exists, displays it immediately
+
+User clicks "让咕咕快速读一下"
+→ frontend retrieves API key from OS secure store via Tauri get_secure_key_value
+→ frontend POST /api/documents/{id}/summarize with provider config + api_key
+→ SummarizeService:
+  → loads document + chunks from DocumentRepository
+  → builds context pack from chunks (page markers, token budget)
+  → calls llm_client.chat_completion (openai.AsyncOpenAI)
+  → parses JSON, validates with QuickSummary Pydantic schema
+  → persists summary.json via DocumentRepository
+→ frontend renders structured summary card
+→ diagnostics hidden in <details> element
+
+If no default profile → friendly prompt to configure provider
+If default profile but no key → friendly prompt to add API key
+```
+
+### Provider Profile Persistence Flow (Phase 2-B)
+
+```text
+User opens Provider Settings
+→ frontend GET /api/providers/profiles loads all saved profiles
+→ user selects/creates a profile (provider, model, base_url, name)
+→ frontend POST/PATCH /api/providers/profiles persists non-secret data to backend
+→ user enters API key and clicks "保存密钥"
+→ frontend invokes Tauri set_secure_key command
+→ Rust keyring crate stores secret in OS Credential Manager
+→ frontend PATCH /api/providers/profiles/{id} to set has_api_key=true
+
+User clicks "测试连接"
+→ frontend retrieves key from Tauri get_secure_key_value
+→ frontend POST /api/providers/test with profile + retrieved key
+→ result displayed, last_test_status updated on profile
+```
+
+### Phase 2-B Secure Key Manual Acceptance (2026-05-11)
+
+Verdict: PASS for Windows Tauri dev secure API key storage.
+
+Manual acceptance summary:
+
+```text
+1. Provider profile can be saved.
+2. API key can be saved through Tauri / Windows Credential Manager.
+3. set_secure_key logs password write ok and read-back ok.
+4. After app restart, the saved key still exists and can be reused.
+5. Provider test works with the saved key.
 ```
 
 ### Future Reading Flow
@@ -657,13 +734,15 @@ Superseded by the final manual Phase 0 acceptance result recorded above: release
 - Default Windows data-dir smoke cannot write outside the workspace in this sandbox; tests pass when `RP_APP_DATA_DIR` is pointed at a workspace path.
 - Root `.venv` currently lacks backend packages; installing into it could not be verified because package-index access was blocked.
 - `apps/backend/research_pet.egg-info/` remains tracked generated metadata and should be removed in a focused cleanup.
-- No provider configuration yet.
 - PDF import implemented; uses JSON file persistence (no SQLite yet).
 - Phase 1 chunking is currently page-aware/page-level and may need adaptive diagnostics plus token/section-aware refinement before the Phase 3 Evidence Layer.
 - Table/figure/layout-aware extraction is not implemented; complex OCR and self-developed element parsing remain out of scope for Phase 1.
-- No LLM calls yet.
-- No database schema yet.
+- API keys are stored via Tauri keyring crate. Windows explicitly enables keyring's `windows-native` backend and stores UTF-8 API keys with `set_password` / `get_password`; `set_secure_key` still verifies a fresh-Entry read-back before returning success. Windows Tauri dev manual smoke passed for save, read-back, restart persistence, and provider test with saved key. macOS/Linux feature behavior was not changed in this narrow Windows fix.
+- Provider profiles are persisted as JSON under <data_dir>/config/profiles.json. Backend API manages profiles; frontend uses secure key store for API keys.
+- `cargo fmt --check` passed after the Windows keyring password-backend fix. `cargo check` was attempted again during closeout but blocked in this sandbox by Windows access-denied errors in `src-tauri/target`; escalated retries timed out. Vitest is also blocked here by esbuild `spawn EPERM`; TypeScript is clean.
+- Temporary `apps/desktop/src-tauri/codex-target-check/` was verified as a Codex-created Cargo target directory, but removal was blocked by approval review timeouts.
 - No Evidence Layer implementation yet.
+- No database schema yet.
 
 ## 13. Update Log
 
@@ -685,3 +764,9 @@ Superseded by the final manual Phase 0 acceptance result recorded above: release
 | 2026-05-10 | Final Phase 0 acceptance | recorded final manual acceptance: dev frontend/backend pass, release exe starts sidecar, frontend shows backend ready, health/config endpoints pass, user/log dirs resolved, repeated close cycles release backend process and port 18080 | manual release exe smoke passed outside sandbox | installer bundle smoke remains if NSIS/MSI was not fully verified |
 | 2026-05-11 | Phase 1 initial implementation | document schemas, JSON repo, import/parse service, 6 document API endpoints, frontend library/detail pages | backend 24/24 pass, frontend 10/10 pass, tsc clean | manual smoke pending; JSON→SQLite migration deferred |
 | 2026-05-11 | Phase 1 closeout review | recorded manual acceptance PASS for import/parse, save/delete, restart persistence, and text preview; documented parser/chunking risks | manual smoke accepted; prior backend 24/24, frontend 10/10, tsc clean | page-aware chunking and layout-aware extraction refinements deferred to Phase 2/3 planning |
+| 2026-05-11 | Phase 2-A implementation | provider schemas, LLM client (openai SDK), provider test endpoint, quick summary schema+service+endpoint, provider settings page, summarize UI on detail page | backend 38/38, frontend 10/10, tsc clean | API keys transient (no secure store); no persisted provider config |
+| 2026-05-11 | Phase 2-B implementation | provider profile persistence (JSON), secure API key storage (Tauri keyring → OS credential store), profile CRUD API, summary retrieval endpoint, auto-load default profile in DocumentDetailPage, ProviderSettingsPage with full profile management | backend 53/53, frontend 10/10, tsc clean | keyring v3.6.3 API mismatch caused Rust compile failure; fixed in follow-up |
+| 2026-05-11 | Phase 2-B keyring fix | fixed keyring v3.6.3 API: set_secret takes &[u8] (use .as_bytes()), get_secret returns Vec<u8> (use String::from_utf8). Removed unused SecureKeyArgs struct. | cargo check 0 warnings, tsc clean, backend 53/53, frontend 10/10 | npm run tauri dev manual smoke pending outside sandbox |
+| 2026-05-11 | Phase 2-B read-back verification | added read-back verification in set_secure_key (fresh Entry roundtrip); canonical identity helper getKeyIdentity() in frontend; handleSaveKey verifies read-back before marking keySaved; all Rust commands log both service and account; service constant changed to "research-pet-provider-api-key" | cargo check 0 warnings, tsc clean, backend 53/53, frontend 10/10 | actual keyring storage on Windows may still fail; read-back will now surface clear error instead of false saved state |
+| 2026-05-11 | Phase 2-B Windows keyring password backend | replaced binary `set_secret`/`get_secret` calls with string `set_password`/`get_password`; enabled keyring `windows-native` feature so Windows uses Credential Manager instead of the mock backend | cargo fmt --check passed; cargo check attempted but blocked by sandbox access denied; npm run tauri dev escalation timed out | manual Windows Tauri smoke still required to confirm Credential Manager persistence |
+| 2026-05-11 | Phase 2-B closeout verification | recorded manual Windows Tauri smoke PASS for provider profile save, key save/read-back, restart persistence, and provider test with saved key; verified keyring feature/API usage; attempted temp cleanup | npx tsc --noEmit passed; cargo check blocked by access denied; npx vitest --run blocked by esbuild spawn EPERM | quick summary manual smoke remains pending; temp codex-target-check cleanup blocked by approval timeout |

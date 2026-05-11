@@ -8,9 +8,10 @@ type Status = "checking" | "live" | "ready" | "error";
 
 interface HomePetPageProps {
   onEnterLibrary: () => void;
+  onEnterSettings: () => void;
 }
 
-export function HomePetPage({ onEnterLibrary }: HomePetPageProps) {
+export function HomePetPage({ onEnterLibrary, onEnterSettings }: HomePetPageProps) {
   const [status, setStatus] = useState<Status>("checking");
   const [petState, setPetState] = useState<PetState>({
     mood: "loading",
@@ -99,6 +100,22 @@ export function HomePetPage({ onEnterLibrary }: HomePetPageProps) {
           >
             📄 进入文档库
           </button>
+          <div style={{ marginTop: "0.75rem" }}>
+            <button
+              onClick={onEnterSettings}
+              style={{
+                background: "rgba(255,255,255,0.08)",
+                border: "1px solid rgba(255,255,255,0.1)",
+                color: "#a0b4c8",
+                borderRadius: 10,
+                padding: "0.5rem 1.5rem",
+                cursor: "pointer",
+                fontSize: "0.9rem",
+              }}
+            >
+              ⚙ AI 服务配置
+            </button>
+          </div>
         </div>
       )}
 

@@ -39,6 +39,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::get_backend_status,
             commands::get_data_dir,
+            commands::set_secure_key,
+            commands::get_secure_key,
+            commands::get_secure_key_value,
+            commands::delete_secure_key,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

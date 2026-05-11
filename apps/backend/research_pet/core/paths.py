@@ -20,6 +20,8 @@ class AppPaths:
         self.raw_documents_dir = self.data_dir / "raw" / "documents"
         self.parsed_dir = self.data_dir / "parsed"
         self.chunks_dir = self.data_dir / "chunks"
+        self.summaries_dir = self.data_dir / "summaries"
+        self.config_dir = self.data_dir / "config"
 
     def ensure_directories(self) -> list[str]:
         """Create all required directories. Returns list of created paths."""
@@ -30,6 +32,8 @@ class AppPaths:
             self.raw_documents_dir,
             self.parsed_dir,
             self.chunks_dir,
+            self.summaries_dir,
+            self.config_dir,
         ]:
             if not p.exists():
                 p.mkdir(parents=True, exist_ok=True)
@@ -45,6 +49,8 @@ class AppPaths:
             ("raw_documents_dir", self.raw_documents_dir),
             ("parsed_dir", self.parsed_dir),
             ("chunks_dir", self.chunks_dir),
+            ("summaries_dir", self.summaries_dir),
+            ("config_dir", self.config_dir),
         ]:
             exists = p.exists()
             writable = os.access(str(p), os.W_OK) if exists else os.access(str(p.parent), os.W_OK)

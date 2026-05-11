@@ -6,3 +6,4 @@ pydantic>=2
 pydantic-settings>=2
 PyMuPDF>=1.25
 python-multipart>=0.0.20
+openai>=1.0

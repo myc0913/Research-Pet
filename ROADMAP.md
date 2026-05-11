@@ -176,24 +176,55 @@ No global RAG.
 
 Allow the user to configure an AI provider and generate a schema-validated quick summary.
 
+### Phase 2-A Status: Implemented (2026-05-11)
+
+Implemented deliverables:
+- Provider settings UI (ProviderSettingsPage with provider selector, model, base_url, api_key, test button).
+- Provider test connection (POST /api/providers/test with classified error responses).
+- OpenAI SDK backend adapter (providers/llm_client.py with ProviderError classification).
+- QuickSummary Pydantic schema.
+- Summarize endpoint (POST /api/documents/{id}/summarize with context pack → LLM → JSON parse → validate → persist pipeline).
+- Friendly provider failure messages.
+- Token/latency diagnostics hidden in collapsible details element.
+
+### Phase 2-B Status: Implemented (2026-05-11)
+
+Implemented deliverables:
+- Provider profile CRUD (GET/POST/PATCH/DELETE /api/providers/profiles, POST set-default).
+- Profiles persisted as JSON under <data_dir>/config/profiles.json (never contain api_key).
+- Secure API key storage via Tauri keyring crate → OS credential manager.
+- Tauri commands: set_secure_key, get_secure_key, get_secure_key_value, delete_secure_key.
+- ProviderSettingsPage rewritten with full profile management, secure key save/delete, test with stored key.
+- DocumentDetailPage auto-loads default profile, checks secure key, loads existing summary.
+- GET /api/documents/{id}/summary for retrieving persisted summaries.
+- Friendly prompts when no profile configured or API key missing.
+- Transient in-memory fallback for dev mode (browser without Tauri).
+
 ### Required Deliverables
 
-- Provider settings UI.
-- API key storage strategy.
-- Provider test connection.
-- LiteLLM backend adapter.
-- QuickSummary schema.
-- Friendly provider failure messages.
-- Minimal token/latency diagnostics hidden from normal UI.
+- [x] Provider settings UI.
+- [x] API key storage strategy (Tauri keyring → OS credential store).
+- [x] Provider test connection.
+- [x] LLM backend adapter (openai SDK, not LiteLLM).
+- [x] QuickSummary schema.
+- [x] Friendly provider failure messages.
+- [x] Minimal token/latency diagnostics hidden from normal UI.
+- [x] Provider profile persistence (JSON config).
+- [x] Default profile auto-load for summarize.
+- [x] Summary retrieval on document re-open.
 
 ### Exit Gate
 
 ```text
-- Invalid API key shows clear failure.
-- Valid API key completes test call.
-- A parsed PDF can generate quick summary.
-- Quick summary JSON passes schema validation.
-- Failure does not freeze UI.
+- [x] Invalid API key shows clear failure. (tested: provider_auth_failed)
+- [x] Valid API key completes test call. (tested: mocked success; manual Windows Tauri smoke with saved key passed)
+- [ ] A parsed PDF can generate quick summary. (manual smoke pending)
+- [x] Quick summary JSON passes schema validation. (tested: 9 summary tests)
+- [x] Failure does not freeze UI. (async calls with loading states)
+- [x] Provider profile persists across navigation. (tested: profile CRUD tests)
+- [x] API key not stored in normal config/logs. (verified: schema never includes api_key)
+- [x] Provider profile / saved key persists across app restart. (manual Windows Tauri smoke passed)
+- [ ] Generate quick summary without re-entering config. (manual smoke pending)
 ```
 
 ### Forbidden Work
