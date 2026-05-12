@@ -7,11 +7,11 @@
 
 | Field | Value |
 |---|---|
-| Current Phase | Phase 3 — Complete / Accepted; Phase 4 pending |
-| Current Milestone | Phase 3 closeout: manual acceptance passed on multiple papers; backend 92/92 pass; frontend 14/14 pass; TypeScript clean |
+| Current Phase | Phase 4-A — Ask This Paper complete (manual review passed); Phase 4-B Project Library pending |
+| Current Milestone | Phase 4-A accepted: single-document QA; manual review recorded; token/reasoning follow-ups deferred; Phase 4-B guardrails documented |
 | Last Updated | 2026-05-12 |
-| Last Task | Phase 3 closeout review and acceptance; docs updated; git hygiene clean; ready for Phase 4 branch |
-| Current Risk Level | Low: Phase 3 fully accepted; known non-blocking risks recorded; Phase 4 Ask This Paper + Project Library next |
+| Last Task | Phase 4-A manual review follow-up: document token/cost and reasoning-depth boundaries; clarify Phase 4-B scope (docs only, no code changes) |
+| Current Risk Level | Low: Phase 4-A accepted; token cost and reasoning-depth limitations documented as non-blocking; Phase 4-B ready |
 
 ## 1. Product Boundary Snapshot
 
@@ -134,7 +134,11 @@ Update this section after scaffolding.
 | reading report schemas | `apps/backend/research_pet/schemas/reading_report.py` | ReportClaim, ImportantTerm, ResearchReadingReport contracts | runtime side effects | done |
 | reading report service | `apps/backend/research_pet/services/reading_report_service.py` | context pack → LLM → JSON parse → evidence binding → validation → report artifact | UI decisions | done |
 | reports API | `apps/backend/research_pet/api/reports.py` | POST /api/documents/{id}/read, GET /api/documents/{id}/report | business logic | done |
+| ask API | `apps/backend/research_pet/api/ask.py` | POST /api/documents/{id}/ask | business logic | done |
+| ask this paper schema | `apps/backend/research_pet/schemas/ask_this_paper.py` | AskRequest, AskResponse, LLMAnswerDraft, CitedChunk | runtime side effects | done |
+| ask this paper service | `apps/backend/research_pet/services/ask_this_paper_service.py` | retrieval → context → LLM → evidence validate → answer | cross-document Q&A | done |
 | reading report component | `apps/desktop/src/components/ReadingReport.tsx` | report display with all states, claim sections, evidence drawer, confidence badges, diagnostic panel | backend assumptions | done |
+| ask this paper component | `apps/desktop/src/components/AskThisPaperChat.tsx` | question input, answer/evidence/insufficient/error display | backend assumptions | done |
 
 ## 4. Frontend Module Map
 
@@ -188,6 +192,7 @@ Current API contract should match `docs/contracts/API_CONTRACT.md`.
 | GET | `/api/documents/{document_id}/evidence` | evidence API | done | lightweight evidence refs (no full text) |
 | POST | `/api/documents/{document_id}/read` | reports API | done | generate deep reading report from parsed PDF |
 | GET | `/api/documents/{document_id}/report` | reports API | done | retrieve latest reading report |
+| POST | `/api/documents/{document_id}/ask` | ask API | done | ask question about current paper, evidence-grounded answer |
 
 ## 7. Data Flow Map
 
@@ -324,6 +329,28 @@ User clicks "深度阅读" on document detail
   → persists report.json via DocumentRepository
 → frontend renders report sections with confidence labels
 → diagnostics hidden in <details> element
+```
+
+### Ask This Paper Flow (Phase 4-A)
+
+```text
+User asks question on document detail page
+→ frontend checks defaultProfile + hasKey
+→ frontend POST /api/documents/{id}/ask with question + provider config + api_key
+→ AskThisPaperService:
+  → loads document + version from DocumentRepository
+  → builds context pack via ContextPackBuilder
+  → lexical retrieval (keyword overlap scoring against chunks)
+  → builds LLM prompt with retrieved chunks + evidence_ids
+  → calls llm_client.chat_completion
+  → parses JSON, validates with LLMAnswerDraft Pydantic schema
+  → evidence validation: resolves cited evidence_ids against context pack
+  → unknown/bogus evidence_ids removed; if no valid refs → downgrade to insufficient_evidence
+  → answerable=false or insufficient_context → insufficient_evidence
+  → returns AskResponse with answer, evidence_refs, cited_chunks, pet/user messages
+→ frontend renders answer with cited chunk excerpts (expandable)
+→ insufficient evidence: amber display with friendly pet message
+→ error: red display with retry/settings links
 ```
 
 ### Deep Reading Report UI Flow (Phase 3-C)
@@ -833,6 +860,67 @@ Superseded by the final manual Phase 0 acceptance result recorded above: release
 - Frontend report UI (ReadingReport component) integrated into DocumentDetailPage; uses inline styles matching existing patterns.
 - **Known risk — empty provider fields**: During manual smoke, POST /api/documents/{id}/read with empty provider/model/api_key caused 500 Internal Server Error. **Fixed in Phase 3-C:** backend validation returns 400 `provider_config_missing` before the LLM call, and frontend guards check for profile + API key before calling /read. Manual smoke with correct provider config confirmed the pipeline works end-to-end. No dedicated unit test for this guard clause (recorded as minor test gap, non-blocking).
 - No frontend evidence excerpt/page interaction beyond expand/collapse (Phase 3-D).
+- **Phase 4-A Ask This Paper (2026-05-12): Implemented.**
+- **Ask This Paper is single-document only** — retrieval and evidence validation never cross document boundaries.
+- **Lexical retrieval** (keyword overlap) used for chunk selection — no vector DB or embedding-based search.
+- **Evidence validation**: LLM-cited evidence_ids validated against context pack; bogus/unknown IDs removed; answers without valid evidence downgraded to insufficient_evidence.
+- **Provider config per-request** — consistent with existing summarize/read patterns; API key passed from frontend secure store.
+- **No chat history** — each question is independent; no multi-turn conversation.
+- **No streaming** — answer returned as complete response.
+
+### Phase 4-A Manual Review / Follow-up Boundary
+
+Manual testing confirmed that Phase 4-A Ask This Paper is acceptable as an MVP-level single-document evidence-grounded Q&A loop. The UI feedback is normal, answers are grounded in paper content, and insufficient-evidence cases do not intentionally hallucinate unsupported facts.
+
+**Current scope (unchanged):**
+- Current-document only — retrieval and evidence validation never cross document boundaries.
+- Evidence-grounded RAG (retrieve + cite + validate), not deep academic reasoning.
+- Lexical retrieval (keyword overlap); no vector DB or embedding-based search.
+- No multi-turn chat history; no streaming; no project/global RAG.
+
+**Token / context cost observation:**
+
+The current Ask implementation may consume a relatively large and stable amount of prompt context per question. This is acceptable for MVP validation. Do **not** fix this now by adding hard `max_chunk` or `max_token` gates — threshold-based budget tuning caused overflow-prone behavior and frequent manual test adjustment in earlier iterations.
+
+Preferred future direction:
+1. Add observability before control: track estimated input context size, selected chunk count, provider usage if available, and context-length-exceeded errors.
+2. Optimize later through retrieval diagnostics, query-focused chunk/excerpt compression, dynamic budgeting, and provider usage tracking.
+3. Do not treat provider prompt caching as a guaranteed cost-control mechanism.
+
+**Reasoning depth observation:**
+
+Ask currently behaves as evidence-grounded single-document RAG, not deep academic reasoning. It may retrieve and summarize relevant paper content but may not reliably perform subtle methodological discrimination.
+
+Example: For a question like "Does the paper show that there are fully wind-input-free control methods?", the current RAG may retrieve and list related methods (e.g., table-based methods, heading-control methods). That is acceptable as evidence retrieval, but deeper analysis may require distinguishing between methods that do not feed wind directly into the low-level controller and methods that still rely on wind direction or wind information in planning, desired-heading computation, or decision logic.
+
+This deeper analytical judgment should **not** be forced into the current MVP Ask loop. It should be recorded as a future Ask v2 / Research Reasoning Mode requirement.
+
+Preferred future direction:
+1. Add question type classification: `factual_lookup`, `summary`, `comparison`, `analytical_inference`.
+2. Clearly separate direct paper facts from AI-generated analytical judgments.
+3. Use Evidence Layer concepts (`direct_fact`, `grounded_summary`, `model_inference`) for labeling.
+4. Label analytical answers as "based on paper evidence and AI synthesis," not as directly verified paper facts.
+5. Do not expand to field-level claims unless project-level or external retrieval is explicitly implemented later.
+
+**Decision:** Do not block Phase 4-B on these limitations. Do not implement hard context gates or Ask v2 in the MVP. Continue to Phase 4-B: Project creation and document archive loop.
+
+### Phase 4-B Guardrails
+
+Phase 4-B scope is strictly:
+- Project create, list, detail.
+- Add/remove document to/from project (idempotent relation).
+- Lightweight archive suggestion (suggest only, no automatic write actions).
+- UI loop for the above.
+- Tests for the above.
+
+Phase 4-B must **not**:
+- Implement project-level Q&A, project-level RAG, or global library search.
+- Touch Ask This Paper except tiny compatibility fixes if unavoidable.
+- Implement Ask v2, Research Reasoning Mode, or question classification.
+- Add token optimization, max_chunk/max_token controls, context budgeting, or provider usage diagnostics.
+- Add MCP, Skill, Agent scheduler, workflow engine, or knowledge graph.
+- Implement automatic write actions or high-risk archive operations.
+
 - **Phase 3 Manual Acceptance (2026-05-12): PASS.**
   - Multiple papers tested with real LLM provider under correct config.
   - Report content complete with pet narration, key contributions, experiments, limitations, open questions.
@@ -875,3 +963,4 @@ Superseded by the final manual Phase 0 acceptance result recorded above: release
 | 2026-05-11 | Phase 3-B deep reading report | reading report schemas (ReportClaim, ImportantTerm, ResearchReadingReport), reading report service with full pipeline (context pack → LLM → JSON parse → schema validate → evidence binding → evidence validate → report artifact), report API (POST /read, GET /report), report persistence in DocumentRepository | backend 92/92 (18 new + 74 existing), tsc clean (no frontend changes) | Phase 3-C PaperReadingResultPage frontend display next; reading_report_service.py at 518 lines may need prompt/evidence extraction |
 | 2026-05-12 | Phase 3-C frontend report display | ReadingReport component (PetNarrationCard, QuickInsightCards, FullReportAccordion, ConfidenceBadge, EvidenceDrawer, DeveloperTracePanel), TypeScript types + API client methods (readDocument, getDocumentReport), integrated into DocumentDetailPage, backend validation for empty provider fields (provider_config_missing), API client test expanded | backend 92/92, frontend 14/14 (11 client + 3 pet state), tsc clean | Phase 3-D frontend/manual acceptance and developer trace hardening; Phase 4 Ask This Paper only after Phase 3 total acceptance |
 | 2026-05-12 | Phase 3 closeout review | Manual acceptance PASS on multiple papers; provider-empty 500 risk confirmed fixed; docs updated (ROADMAP.md Phase 3 exit gate passed, PROJECT_MAP.md acceptance recorded); git hygiene clean; all tests pass (backend 92/92, frontend 14/14, tsc clean) | Phase 3 accepted; Phase 4 branch ready | ReadingReport.tsx (~530 lines) and reading_report_service.py (~518 lines) are over threshold — extract sub-components/modules in future cleanup; no dedicated test for empty-provider guard; LLM prompt tuning deferred |
+| 2026-05-12 | Phase 4-A Ask This Paper | Backend: schema (ask_this_paper.py), service (ask_this_paper_service.py), API router (api/ask.py), registered in main.py. Frontend: TypeScript types + askDocument method in client.ts, AskThisPaperChat component with question input, answer/evidence/insufficient/error states, integrated into DocumentDetailPage. Tests: 18 new backend tests, 2 new frontend test cases. All tests pass (backend 110/110, frontend 16/16, tsc clean). | Lexical retrieval only (keyword overlap); no vector DB; single-document boundary enforced; evidence validation removes bogus IDs; insufficient_evidence downgrade for unanswerable questions. | Lexical retrieval may miss semantically relevant chunks; LLM prompt not broadly tuned; no streaming for answer generation; no chat history/multi-turn conversation. |

@@ -2,6 +2,157 @@
 
 > This file is a compressed memory log for Claude Code work. Update it after every task. Keep entries concise and factual.
 
+## 2026-05-12 — Phase 4-A / Ask This Paper Minimal Loop
+
+### Goal
+Implement the minimal Ask This Paper loop: backend endpoint, retrieval/context selection, structured answer schema, evidence validation, frontend chat UI.
+
+### Files Changed
+- `apps/backend/research_pet/schemas/ask_this_paper.py`: new — AskRequest, AskResponse, CitedChunk, LLMAnswerDraft Pydantic models (57 lines).
+- `apps/backend/research_pet/services/ask_this_paper_service.py`: new — retrieval (lexical keyword overlap), LLM prompt, JSON parse, evidence binding, answer status determination (288 lines).
+- `apps/backend/research_pet/api/ask.py`: new — POST /api/documents/{id}/ask endpoint (39 lines).
+- `apps/backend/research_pet/main.py`: edit — registered ask router.
+- `apps/backend/tests/test_ask_this_paper.py`: new — 18 tests covering answer with evidence, insufficient evidence, cross-document isolation, invalid citation filtering, provider failures, debug mode, cited chunks metadata, messages (315 lines).
+- `apps/desktop/src/api/client.ts`: edit — added AskRequest, AskResponse, CitedChunk, AnswerStatus types + askDocument method.
+- `apps/desktop/src/api/client.test.ts`: edit — added 2 tests for askDocument method + URL construction (total 13 tests).
+- `apps/desktop/src/components/AskThisPaperChat.tsx`: new — question input, send button, loading/answer/insufficient/error states, evidence display with expandable cited chunk cards (345 lines).
+- `apps/desktop/src/pages/DocumentDetailPage.tsx`: edit — import + integrate AskThisPaperChat component below ReadingReport.
+- `PROJECT_MAP.md`: Phase 4-A completed scope, module maps, API surface, data flow, known limitations, update log.
+- `CHANGELOG_AGENT.md`: this entry.
+
+### Design Decisions
+- **Single-document retrieval**: Only chunks from the requested document_id. Cross-document retrieval blocked by design — context pack is built from one document only.
+- **Lexical retrieval**: Simple keyword overlap scoring (set intersection of question tokens × chunk tokens). No vector DB, no embeddings, no ChromaDB. Returns top N chunks with at least one overlapping token.
+- **Evidence validation**: LLM returns evidence_ids → validated against context pack evidence_map. Bogus/unknown IDs filtered. No valid refs → downgrade to insufficient_evidence regardless of LLM confidence.
+- **Answer status**: Three states: "answered" (has valid evidence), "insufficient_evidence" (context doesn't support answer), "failed" (provider error, doc not found, etc.).
+- **Provider config per-request**: Consistent with existing ReadRequest/SummarizeRequest patterns. Frontend retrieves key from secure store at call time.
+- **Provider guard**: Backend rejects empty api_key before calling LLM. Frontend checks defaultProfile + hasKey before enabling the ask button.
+- **Pet-friendly messages**: Every response includes user_message (technical) and pet_message (friendly penguin tone). Insufficient evidence responses are transparent about paper limitations.
+- **Debug mode**: When request.debug=true, diagnostics include latency, retrieval counts, valid vs unknown evidence_ids. Normal mode excludes diagnostics entirely.
+- **No chat history**: Each question is independent — no multi-turn conversation state. Simple and sufficient for MVP.
+
+### Ask This Paper Pipeline
+```
+Question → lexical retrieval (keyword overlap on chunks)
+→ ContextPack entries filtered to top max_context_chunks
+→ LLM prompt with evidence_ids + page ranges
+→ JSON parse + LLMAnswerDraft validation
+→ Evidence binding: map evidence_ids → EvidenceRef (page, excerpt, chunk_id)
+→ Bogus ID detection → downgrade if no valid refs
+→ answerable=false or insufficient_context → insufficient_evidence
+→ AskResponse with answer, evidence_refs, cited_chunks, user/pet messages
+```
+
+### API Contract
+```
+POST /api/documents/{document_id}/ask
+
+Request:
+{
+  question: string (required, 1-2000 chars),
+  provider_name: string (default "openai"),
+  model: string (default "gpt-4.1-mini"),
+  base_url: string (default ""),
+  api_key: string (default ""),
+  version_id?: string,
+  max_context_chunks?: int (1-50, default 15),
+  debug?: boolean (default false)
+}
+
+Response 200:
+{
+  document_id: string,
+  version_id: string,
+  question: string,
+  answer: string,
+  answer_status: "answered" | "insufficient_evidence" | "failed",
+  evidence_refs: EvidenceRef[],
+  cited_chunks: CitedChunk[],
+  user_message: string,
+  pet_message: string,
+  diagnostics?: dict (only when debug=true)
+}
+
+Response 400:
+{ detail: string } — for doc not found, not parsed, empty question, provider failure
+```
+
+### Frontend UI States
+- **No profile**: Prompt to configure AI service with settings link.
+- **No API key**: Prompt to save API key with settings link.
+- **Idle**: Question input + send button, provider info footer.
+- **Loading**: Animated penguin spinner + "咕咕正在论文中寻找答案…".
+- **Answer**: Green-bordered card with pet message, answer text, expandable cited chunks (page number + excerpt), "继续提问" button.
+- **Insufficient evidence**: Amber-bordered card with pet message, answer text (if any), "证据不足" badge, "换个问题试试" button.
+- **Error**: Red-bordered card with error message, retry button, settings link for API key errors.
+
+### Tests Run
+- Backend: `python -m pytest tests/ -q` → 110 passed (92 existing + 18 new) in 5.93s.
+- Frontend: `npx vitest --run` → 16 passed (14 existing + 2 new) in 895ms.
+- TypeScript: `npx tsc --noEmit` → clean.
+
+### Not Run / Failed
+- Manual smoke: not run (requires GUI + real LLM provider + API key). Manual acceptance flow documented in PROJECT_MAP.md.
+- Tauri cargo check: not run (blocked by sandbox access denied — no Rust changes).
+- No streaming or multi-turn chat testing (not implemented).
+
+### Known Risks
+- Lexical retrieval may miss semantically relevant chunks (e.g., synonym mismatch). A vector DB or embedding-based retrieval would improve recall but is explicitly out of scope.
+- LLM prompt not broadly tuned across paper types. May need iteration in later phases.
+- No chat history — users cannot ask follow-up questions building on previous answers. Each question is independent.
+- No streaming — answer appears all at once after LLM completes, which may feel slow for longer answers.
+- Frontend component is 345 lines — within threshold but inline styles contribute to length.
+
+### Explicit Non-Goals Not Implemented
+- No cross-document or project-level Q&A.
+- No global library search or multi-paper RAG.
+- No Project Library or archive suggestion.
+- No MCP, Skill, Agent scheduler, or workflow engine.
+- No chat history or multi-turn conversation.
+- No streaming or real-time token output.
+- No web search or external metadata API calls.
+- No automatic writes or document modifications.
+- No knowledge graph or citation network.
+
+### Next Step
+Phase 4-B: Project Library — project create/list/detail, add/remove document to/from project.
+
+---
+
+## 2026-05-12 — Phase 4-A Manual Review / Follow-up Boundary (docs only)
+
+### Goal
+Record Phase 4-A manual review conclusions: token/cost observation, reasoning-depth limitation, and Phase 4-B guardrails. No code changes.
+
+### Files Changed
+- `PROJECT_MAP.md`: edit — added "Phase 4-A Manual Review / Follow-up Boundary" section (token/cost observation, reasoning-depth observation, decision), "Phase 4-B Guardrails" subsection (scope and exclusions), updated current status table.
+- `CHANGELOG_AGENT.md`: this entry.
+
+### Manual Review Findings
+
+**MVP acceptance:** Phase 4-A Ask This Paper is acceptable as an MVP-level single-document evidence-grounded Q&A loop. UI feedback is normal, answers are grounded in paper content, insufficient-evidence cases do not hallucinate.
+
+**Token / context cost:** Current Ask may consume relatively large prompt context per question. Acceptable for MVP. Do NOT add hard `max_chunk`/`max_token` gates now — threshold-based tuning caused overflow-prone behavior in earlier iterations. Future: observability first (input context size, chunk count, provider usage, context-length-exceeded errors), then query-focused compression, dynamic budgeting.
+
+**Reasoning depth:** Current Ask is evidence-grounded RAG, not deep academic reasoning. It retrieves and summarizes relevant content but may not distinguish subtle methodological dependencies. Example: cannot reliably distinguish methods that are truly wind-input-free from those that still use wind in planning/decision logic. Future: Ask v2 / Research Reasoning Mode with question classification (factual_lookup, summary, comparison, analytical_inference), analytical inference labeling, and clearer separation between direct paper facts and AI-generated synthesis.
+
+**Decision:** Do not block Phase 4-B on these limitations. Do not implement hard context gates or Ask v2 in the MVP.
+
+### Phase 4-B Guardrails Documented
+- Scope: project create/list/detail, add/remove document, idempotent relation, archive suggestion (suggest only), UI loop, tests.
+- Must NOT: project-level Q&A, project-level RAG, Ask v2, token optimization, max_chunk/max_token controls, MCP, Skill, Agent scheduler, knowledge graph, automatic write actions.
+- Must NOT touch Ask This Paper except tiny compatibility fixes if unavoidable.
+
+### Tests Run
+- Not run — documentation-only update, no code changes.
+- `git diff --check -- PROJECT_MAP.md CHANGELOG_AGENT.md` → passed (no whitespace errors).
+- `git status` → only PROJECT_MAP.md and CHANGELOG_AGENT.md modified.
+
+### Next Step
+Phase 4-B: Project creation and document archive loop. Must keep Ask This Paper unchanged except tiny compatibility fixes.
+
+---
+
 ## 2026-05-12 — Phase 3 Closeout Review and Acceptance
 
 ### Goal
