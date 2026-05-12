@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PersonaProvider } from "./features/pet/PersonaContext";
 import { HomePetPage } from "./pages/HomePetPage";
 import { DocumentLibraryPage } from "./pages/DocumentLibraryPage";
 import { DocumentDetailPage } from "./pages/DocumentDetailPage";
@@ -21,8 +22,9 @@ type Page =
 export function App() {
   const [page, setPage] = useState<Page>({ name: "home" });
 
+  let content: React.ReactNode;
   if (page.name === "library") {
-    return (
+    content = (
       <DocumentLibraryPage
         onSelectDocument={(id) =>
           setPage({ name: "detail", documentId: id, backTo: { kind: "library" } })
@@ -30,9 +32,7 @@ export function App() {
         onBackToHome={() => setPage({ name: "home" })}
       />
     );
-  }
-
-  if (page.name === "detail") {
+  } else if (page.name === "detail") {
     const handleDetailBack = () => {
       const bt = page.backTo;
       if (bt.kind === "project") {
@@ -41,8 +41,7 @@ export function App() {
         setPage({ name: "library" });
       }
     };
-
-    return (
+    content = (
       <DocumentDetailPage
         documentId={page.documentId}
         backTo={page.backTo}
@@ -50,23 +49,17 @@ export function App() {
         onGoToSettings={() => setPage({ name: "settings" })}
       />
     );
-  }
-
-  if (page.name === "settings") {
-    return <ProviderSettingsPage onBack={() => setPage({ name: "home" })} />;
-  }
-
-  if (page.name === "projects") {
-    return (
+  } else if (page.name === "settings") {
+    content = <ProviderSettingsPage onBack={() => setPage({ name: "home" })} />;
+  } else if (page.name === "projects") {
+    content = (
       <ProjectListPage
         onOpenProject={(id) => setPage({ name: "project-detail", projectId: id })}
         onBack={() => setPage({ name: "home" })}
       />
     );
-  }
-
-  if (page.name === "project-detail") {
-    return (
+  } else if (page.name === "project-detail") {
+    content = (
       <ProjectDetailPage
         projectId={page.projectId}
         onBack={() => setPage({ name: "projects" })}
@@ -79,13 +72,15 @@ export function App() {
         }
       />
     );
+  } else {
+    content = (
+      <HomePetPage
+        onEnterLibrary={() => setPage({ name: "library" })}
+        onEnterSettings={() => setPage({ name: "settings" })}
+        onEnterProjects={() => setPage({ name: "projects" })}
+      />
+    );
   }
 
-  return (
-    <HomePetPage
-      onEnterLibrary={() => setPage({ name: "library" })}
-      onEnterSettings={() => setPage({ name: "settings" })}
-      onEnterProjects={() => setPage({ name: "projects" })}
-    />
-  );
+  return <PersonaProvider>{content}</PersonaProvider>;
 }

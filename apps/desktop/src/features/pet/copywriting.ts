@@ -111,10 +111,39 @@ const skins: Map<string, PetSkin> = new Map([
   [PRO_MINIMAL_SKIN.id, PRO_MINIMAL_SKIN],
 ]);
 
-// ── Active Persona (minimal, frontend-only default for Phase 5-A0) ─
-// Persistence deferred to Phase 5-A1.
+// ── Active Persona (frontend-only, persisted to localStorage) ──────
+
+export const PERSONA_STORAGE_KEY = "research_pet.active_persona_id";
 
 let activePersonaId = GUGU_DEFAULT.id;
+
+function loadFromStorage(): string | null {
+  try {
+    if (typeof localStorage !== "undefined") {
+      return localStorage.getItem(PERSONA_STORAGE_KEY);
+    }
+  } catch {
+    // localStorage unavailable (e.g. SSR, sandboxed iframe)
+  }
+  return null;
+}
+
+function saveToStorage(personaId: string): void {
+  try {
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(PERSONA_STORAGE_KEY, personaId);
+    }
+  } catch {
+    // storage full or unavailable — silently ignore, in-memory state still works
+  }
+}
+
+export function initPersonaFromStorage(): void {
+  const stored = loadFromStorage();
+  if (stored && personas.has(stored)) {
+    activePersonaId = stored;
+  }
+}
 
 // ── Public API ─────────────────────────────────────────────────────
 
@@ -125,6 +154,7 @@ export function getActivePersona(): PetPersona {
 export function setActivePersona(personaId: string): void {
   if (personas.has(personaId)) {
     activePersonaId = personaId;
+    saveToStorage(personaId);
   }
 }
 

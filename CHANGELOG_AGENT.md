@@ -2,6 +2,63 @@
 
 > This file is a compressed memory log for Claude Code work. Update it after every task. Keep entries concise and factual.
 
+## 2026-05-12 — Phase 5-A1 / Persona Selection UI & LocalStorage Persistence
+
+### Goal
+Add user-facing persona switching and persistence. Users can switch between built-in personas from the settings page, and the selected persona survives page refresh/restart via localStorage.
+
+### Files Changed
+- `apps/desktop/src/features/pet/copywriting.ts`: edit — added `PERSONA_STORAGE_KEY` constant, `loadFromStorage()`/`saveToStorage()`/`initPersonaFromStorage()` functions, `setActivePersona()` now writes to localStorage on change.
+- `apps/desktop/src/features/pet/PersonaContext.tsx`: new — React context + `PersonaProvider` + `usePersona()` hook (64 lines). Initializes from localStorage on mount, provides reactive `persona`, `copywritingPack`, `skin`, `personas`, and `setPersona()` to the component tree. Listens for cross-tab `storage` events. Falls back gracefully when rendered outside Provider.
+- `apps/desktop/src/features/pet/PersonaSelector.tsx`: new — two-card persona switch UI (65 lines). Shows display name, tone badge (可爱/极简), description, default indicator, active checkmark. Clicking switches persona through context.
+- `apps/desktop/src/features/pet/PersonaSelector.test.tsx`: new — 8 tests covering render, default selection, switch on click, tone labels, default badge, localStorage persistence, restoration on mount, fallback for invalid id (85 lines).
+- `apps/desktop/src/features/pet/copywriting.test.ts`: edit — added 7 persistence tests (setActivePersona writes to localStorage, ignores unknown ids, initPersonaFromStorage restores from localStorage, ignores unknown stored id, handles empty/missing storage).
+- `apps/desktop/src/App.tsx`: edit — wrapped all page content in `<PersonaProvider>`, switched from early-return to single content variable for single Provider wrapper.
+- `apps/desktop/src/pages/ProviderSettingsPage.tsx`: edit — imported and integrated PersonaSelector as a section between AI service config and help text.
+- `PROJECT_MAP.md`: updated Phase 5-A1 status, module maps, persona system flow, update log.
+- `CHANGELOG_AGENT.md`: this entry.
+
+### Design Decisions
+- **React Context for reactivity**: `PersonaProvider` at app root ensures any component using `usePersona()` re-renders on persona change. Module-level `copywriting.ts` state kept in sync as a second source of truth for non-React callers (tests, direct imports).
+- **localStorage key**: `research_pet.active_persona_id` — simple, namespaced, no backend dependency.
+- **Safe fallback chain**: (1) localStorage read wrapped in try/catch, (2) stored id checked against persona registry before use, (3) `getActivePersona()` returns default if module state is somehow corrupted, (4) `usePersona()` outside Provider still returns valid data.
+- **Cross-tab sync**: `PersonaProvider` listens for `window.storage` events to sync persona changes across browser tabs.
+- **afterEach reset**: Test suite resets module-level state (`setActivePersona("gugu-default")`) and clears localStorage between tests to prevent cross-test pollution.
+- **PersonaSelector placement**: On the settings page (ProviderSettingsPage) rather than home page — keeps home page clean for the pet display, makes persona a "setting" not a "feature."
+- **Minimal UI**: Two simple cards with emoji icon, name, tone badge, and description. No custom import, no asset editor, no animation preview.
+
+### Tests Run
+- Frontend: `npx vitest --run` → 55 passed (8 new PersonaSelector + 7 new persistence + 40 existing) in 1.0s.
+- TypeScript: `npx tsc --noEmit` → clean.
+- Vite build: `npx vite build` → successful (50 modules, 807ms).
+- Git: `git diff --check` → clean.
+
+### Not Run / Failed
+- Manual smoke: not run (requires GUI + backend startup). Persona switching verified via unit tests.
+- Tauri cargo check: not run (no Rust changes).
+- Backend tests: not run (no backend changes).
+
+### Explicit Non-Goals Intentionally Not Done
+- No backend persona API, schema, service, repository, or server-side persistence.
+- No PetStateDisplay component (deferred to Phase 5-B).
+- No PetState.ts backend status message migration (deferred to Phase 5-B).
+- No PetSkin visual rendering beyond existing emoji/CSS placeholders.
+- No persona custom import, marketplace, or skin editor.
+- No animation runtime (Live2D/Rive/Lottie).
+- No reading/evidence/provider/retrieval/archive logic changes.
+- No broad layout rewrite.
+
+### Remaining Risks
+- Persona switching only triggers re-render for components using `usePersona()` hook — components still calling `getPersonaCopywritingPack()` directly won't see changes until next mount. Mitigated since most components re-mount on page navigation.
+- Professional/minimal copywriting not user-tested.
+- PetState.ts messages still hardcoded with "咕咕" references.
+- No persona-aware visual rendering beyond emoji/placeholder swap.
+
+### Next Recommended Step
+Phase 5-A2 (if layout stabilization needed): Stabilize pet position across all pages — ensure consistent pet/header area on Home, DocumentDetail, and Project pages. OR Phase 5-B0: Migrate PetState.ts backend status messages to persona-driven copywriting and wire task-state feedback through usePersona() hook.
+
+---
+
 ## 2026-05-12 — Phase 5-A0 / Frontend Persona Contract & Copywriting Resolver
 
 ### Goal

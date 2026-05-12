@@ -6,6 +6,7 @@ import {
   getSecureKeyValue,
   deleteSecureKey,
 } from "../api/secureKeyStore";
+import { PersonaSelector } from "../features/pet/PersonaSelector";
 
 const PROVIDERS: Record<string, { label: string; defaultBaseUrl: string; defaultModel: string }> = {
   openai: { label: "OpenAI", defaultBaseUrl: "https://api.openai.com/v1", defaultModel: "gpt-4.1-mini" },
@@ -423,6 +424,16 @@ export function ProviderSettingsPage({ onBack }: Props) {
           {testError}
         </div>
       )}
+
+      {/* Persona selection */}
+      <div style={{
+        background: "rgba(255,255,255,0.05)",
+        borderRadius: 12,
+        padding: "1.25rem",
+        marginBottom: "1rem",
+      }}>
+        <PersonaSelector />
+      </div>
 
       {/* Help text */}
       <div style={{ marginTop: "1rem", color: "#4a5f75", fontSize: "0.75rem", lineHeight: 1.6 }}>
