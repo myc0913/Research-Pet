@@ -2,6 +2,66 @@
 
 > This file is a compressed memory log for Claude Code work. Update it after every task. Keep entries concise and factual.
 
+## 2026-05-12 — Phase 5-B0 / PetState Message Migration & Display Wrapper
+
+### Goal
+Migrate remaining hardcoded "咕咕" task/status messages (PetState.ts, ReadingReport.tsx:163) to persona-driven copywriting, and add PetStateDisplay wrapper for consistent task-state rendering across the app.
+
+### Files Changed
+- `apps/desktop/src/features/pet/PetState.ts`: rewritten — `getBackendStatusMood()` now accepts optional `PetCopywritingPack` parameter. All three messages (error/warning/done) resolved from copywriting pack. Falls back to `getPersonaCopywritingPack()` if no pack is passed (backward compatible for non-React callers).
+- `apps/desktop/src/features/pet/PetStateDisplay.tsx`: new — React component mapping 11 semantic task state keys (`idle`, `loading`, `importing`, `parsing`, `reading`, `thinking`, `recommending`, `done`, `warning`, `error`, `resting`) to persona-driven messages via `usePersona()` hook. Optional `showName` prop prefixes message with assistant name (e.g. "咕咕: 咕咕准备好了！").
+- `apps/desktop/src/features/pet/PetState.test.ts`: rewritten — 8 tests covering default persona messages, explicit cute copy, explicit professional copy, backward compatibility, and the absence of "咕咕" in professional persona messages.
+- `apps/desktop/src/features/pet/PetStateDisplay.test.tsx`: new — 11 tests covering all task states with default and professional personas, showName prefix, and rendering of all 11 states without crashing.
+- `apps/desktop/src/pages/HomePetPage.tsx`: edit — passes `copy` (copywriting pack) to both `getBackendStatusMood()` calls.
+- `apps/desktop/src/components/ReadingReport.tsx`: edit — replaced last remaining hardcoded "咕咕" string (`让咕咕帮你仔细阅读`) with persona-driven `deepReadActionName`.
+- `PROJECT_MAP.md`: updated Phase 5-B0 status, module maps, persona system flow, update log.
+- `CHANGELOG_AGENT.md`: this entry.
+
+### Design Decisions
+- **Optional copywriting pack parameter**: `getBackendStatusMood()` accepts an optional `PetCopywritingPack`. When called from a React component, the caller passes the pack for reactivity. When called without (tests, utilities), it falls back to `getPersonaCopywritingPack()` which uses the current module-level persona.
+- **TaskState keys**: 11 semantic keys mapped 1:1 to PetCopywritingPack fields. New semantic keys (`importing`, `parsing`, `resting`) are defined even though no current UI renders them — they're ready for future wiring.
+- **PetStateDisplay uses usePersona()**: React context hook ensures immediate re-render on persona switch. The component is a thin wrapper — no visual complexity, no animation, no layout.
+- **showName prefix**: A boolean prop, off by default. When enabled, renders "assistantName: message" — useful for chat-style UIs.
+- **PetState.ts message mapping**: `!liveOk` → errorMessage, `liveOk && !readyOk` → warningMessage, `liveOk && readyOk` → doneMessage. These are the same three states as before, just persona-driven now.
+
+### PetStateDisplay Contract
+```tsx
+type TaskState = "idle" | "loading" | "importing" | "parsing" | "reading"
+  | "thinking" | "recommending" | "done" | "warning" | "error" | "resting";
+
+<PetStateDisplay state="reading" />        // → "咕咕正在阅读中，请稍候..."
+<PetStateDisplay state="reading" showName /> // → "咕咕: 咕咕正在阅读中，请稍候..."
+```
+
+### Tests Run
+- Frontend: `npx vitest --run` → 71 passed (8 PetState + 11 PetStateDisplay + 8 PersonaSelector + 27 copywriting + 17 client) in 1.1s.
+- TypeScript: `npx tsc --noEmit` → clean.
+- Vite build: `npx vite build` → successful (50 modules, 809ms).
+- Git: `git diff --check` → clean.
+
+### Not Run / Failed
+- Manual smoke: not run (requires GUI + backend startup). Verified via unit tests.
+- Tauri cargo check: not run (no Rust changes).
+- Backend tests: not run (no backend changes).
+
+### Explicit Non-Goals Intentionally Not Done
+- No backend persona API, persistence, or service changes.
+- No PetSkin visual rendering beyond existing emoji/CSS placeholders.
+- No task-state visual animation (CSS transitions, sprites, etc.).
+- No reading/evidence/provider/retrieval/archive/ask logic changes.
+- No marketplace, skin editor, Live2D/Rive/Lottie, cloud sync, pet leveling/coins/affection.
+- No broad UI rewrite.
+
+### Remaining Risks
+- HomePetPage uses `getPersonaCopywritingPack()` (module-level) rather than `usePersona()` — persona switch won't update stale home page until re-mount. Mitigated because switching requires navigating to settings and back.
+- Professional/minimal copywriting not user-tested for tone appropriateness.
+- No visual/animation differentiation between task states in the pet placeholder.
+
+### Next Recommended Step
+Phase 5-A2: PetPanel layout stabilization — ensure consistent pet position/header across Home, DocumentDetail, Project pages. OR Phase 5-B1: task-state visual differentiation (CSS-based state transitions on PetPlaceholder without animation runtime).
+
+---
+
 ## 2026-05-12 — Phase 5-A1 / Persona Selection UI & LocalStorage Persistence
 
 ### Goal

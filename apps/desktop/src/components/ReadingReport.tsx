@@ -160,7 +160,7 @@ export function ReadingReport({ documentId, defaultProfile, hasKey, onGoToSettin
       <ReportCard>
         <h3 style={sectionTitle}>📖 深度阅读报告</h3>
         <p style={hintText}>
-          该文档尚未生成深度阅读报告。让咕咕帮你仔细阅读并生成一份证据支撑的详细报告。
+{`该文档尚未生成深度阅读报告。${copy.deepReadActionName}并生成一份证据支撑的详细报告。`}
         </p>
         {defaultProfile && (
           <div style={{ color: "#6b7f95", fontSize: "0.8rem", marginBottom: "0.75rem" }}>

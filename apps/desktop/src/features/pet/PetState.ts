@@ -1,3 +1,6 @@
+import type { PetCopywritingPack } from "./personaTypes";
+import { getPersonaCopywritingPack } from "./copywriting";
+
 export type PetMood = "idle" | "loading" | "happy" | "error";
 
 export interface PetState {
@@ -7,22 +10,24 @@ export interface PetState {
 
 export function getBackendStatusMood(
   liveOk: boolean,
-  readyOk: boolean
+  readyOk: boolean,
+  copy?: PetCopywritingPack,
 ): PetState {
+  const cw = copy ?? getPersonaCopywritingPack();
   if (!liveOk) {
     return {
       mood: "error",
-      message: "无法连接到后端服务，咕咕需要后端才能工作哦。",
+      message: cw.errorMessage,
     };
   }
   if (!readyOk) {
     return {
       mood: "error",
-      message: "后端服务已启动，但数据目录还没准备好。咕咕正在尝试创建...",
+      message: cw.warningMessage,
     };
   }
   return {
     mood: "happy",
-    message: "咕咕已就绪，后端服务和数据目录一切正常！",
+    message: cw.doneMessage,
   };
 }

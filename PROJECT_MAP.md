@@ -8,10 +8,10 @@
 | Field | Value |
 |---|---|
 | Current Phase | Phase 5 — Pet Persona System + User Connection + Internal MVP |
-| Current Milestone | Phase 5-A1: Persona Selection UI & Local Persistence (completed) |
+| Current Milestone | Phase 5-B0: PetState Message Migration & Display Wrapper (completed) |
 | Last Updated | 2026-05-12 |
-| Last Task | Phase 5-A1: PersonaSelector component, PersonaContext + usePersona hook, localStorage persistence, persona selection on settings page |
-| Current Risk Level | Low: Phase 0–4 complete; Phase 5-A0/A1 frontend persona system complete; 5-A2 pet layout stabilization or 5-B0 task-state mapping next |
+| Last Task | Phase 5-B0: PetState messages migrated to persona-driven copy, PetStateDisplay wrapper created, ReadingReport remaining hardcoded string fixed |
+| Current Risk Level | Low: Phase 0–4 complete; Phase 5-A0/A1/5-B0 persona system complete; 5-A2 layout stabilization or 5-B1 task-state visual polish next |
 
 ## 1. Product Boundary Snapshot
 
@@ -182,7 +182,7 @@ Update this section after scaffolding.
 | pet persona context | `apps/desktop/src/features/pet/PersonaContext.tsx` | React context + usePersona hook for reactive persona state, syncs with localStorage | research logic | done (Phase 5-A1) |
 | pet persona selector | `apps/desktop/src/features/pet/PersonaSelector.tsx` | minimal persona switching UI (display name, tone, description, active indicator) | provider logic | done (Phase 5-A1) |
 | pet persona config | `apps/desktop/src/config/persona.ts` | persona type definitions, default copywriting, tone presets | research logic | superseded by features/pet/personaTypes.ts + copywriting.ts |
-| pet state display | `apps/desktop/src/features/pet/PetStateDisplay.tsx` | pet visual state/message from task feedback | provider logic | planned (Phase 5-B) |
+| pet state display | `apps/desktop/src/features/pet/PetStateDisplay.tsx` | maps semantic task states (idle/loading/reading/thinking/done/warning/error etc.) to persona-driven messages via usePersona() hook | provider logic | done (Phase 5-B0) |
 | onboarding flow | `apps/desktop/src/pages/OnboardingPage.tsx` | first-run welcome, persona selection, provider guidance, first import guide | backend assumptions | planned (Phase 5-C) |
 
 ## 5. Tauri Module Map
@@ -493,13 +493,21 @@ Phase 5-A1 scope (implemented):
   - localStorage persistence: research_pet.active_persona_id key, safe fallback for invalid/corrupt data
   - Tests: 8 PersonaSelector tests + 7 persistence tests (55 total)
 
-Phase 5-A0/A1 intentionally NOT done:
+Phase 5-B0 scope (implemented):
+  - PetState.ts: getBackendStatusMood() now accepts optional PetCopywritingPack parameter;
+    all 3 messages (error, warning, done) resolved from persona copywriting pack instead of hardcoded
+  - PetStateDisplay.tsx: React component mapping 11 task state keys to persona-driven messages;
+    uses usePersona() for reactivity; optional showName prefix (e.g. "咕咕: done message")
+  - ReadingReport.tsx: remaining hardcoded "让咕咕帮你仔细阅读" replaced with persona-driven deepReadActionName
+  - HomePetPage: passes copywriting pack to getBackendStatusMood()
+  - Tests: 8 updated PetState tests (persona-driven messages) + 11 new PetStateDisplay tests = 71 total
+
+Phase 5-A0/A1/5-B0 intentionally NOT done:
   - No backend persona API or persistence
-  - No PetStateDisplay component (deferred to Phase 5-B)
-  - No PetState.ts messages migrated (backend status messages remain hardcoded for now)
   - No PetSkin visual rendering beyond existing emoji/CSS placeholders
   - No reading/evidence/provider/retrieval/archive logic changes
   - No marketplace, skin editor, Live2D/Rive/Lottie, cloud sync, pet leveling/coins/affection
+  - No broad UI rewrite
 ```
 
 ### Pet State & Task Feedback Flow (Phase 5-B)
@@ -1390,3 +1398,4 @@ Phase 4-B must **not**:
 | 2026-05-12 | Phase 5 Documentation Alignment | Documentation-only update: upgraded Phase 5 from "pet animations" to "Pet Persona System + Task Feedback + Onboarding + Internal MVP Packaging". Added Pet Persona design contract (PetPersona/PetCopywritingPack/PetSkin schemas), Phase 5-A/B/C/D breakdown, persona layout stabilization rules, task feedback state mapping, onboarding flow, IP/inspiration boundary, anti-drift rules, and coding task prompt templates. Updated PROJECT_MAP.md, ROADMAP.md, PROJECT_BASELINE.md, ARCHITECTURE.md, CHANGELOG_AGENT.md. No code changes. | Not run (documentation only). | Phase 5 coding not started. |
 | 2026-05-12 | Phase 5-A0 Frontend Persona Contract | Frontend: personaTypes.ts (PetPersona, PetCopywritingPack, PetSkin TypeScript interfaces), copywriting.ts (two built-in personas — gugu-default cute penguin + professional-minimal, resolver functions), copywriting.test.ts (20 tests). UI labels/messages replaced in PetPlaceholder, HomePetPage, DocumentDetailPage, ReadingReport, AskThisPaperChat, ArchiveSuggestion, DocumentLibraryPage, ProjectDetailPage, ProjectListPage. No backend changes. No persona persistence (deferred to 5-A1). | Frontend 40/40 (20 new + 17 client + 3 pet state), tsc clean, vite build ok, git diff --check clean. | Persona selecting only programmatic (setActivePersona); no UI selector yet; no PetState.ts message migration; no PetSkin visual rendering beyond existing placeholders; Phase 5-A1 persona persistence + selector next. |
 | 2026-05-12 | Phase 5-A1 Persona Selection & Persistence | Frontend: PersonaContext.tsx (React context + Provider + usePersona hook, synced with localStorage), PersonaSelector.tsx (two-card persona switch UI on settings page), copywriting.ts (localStorage persistence with STORAGE_KEY, initPersonaFromStorage, safe fallback), App.tsx (wrapped in PersonaProvider), ProviderSettingsPage.tsx (PersonaSelector integrated). Tests: 8 PersonaSelector + 7 persistence (55 total). No backend changes. | Frontend 55/55 (8 new PersonaSelector + 7 new persistence + 40 existing), tsc clean, vite build ok, git diff --check clean. | Persona switching is immediate on settings page but requires re-render on other pages; PetState.ts messages still hardcoded; no PetStateDisplay component yet. Phase 5-A2 or 5-B next depending on UI stability. |
+| 2026-05-12 | Phase 5-B0 PetState Message Migration | PetState.ts: getBackendStatusMood() accepts optional PetCopywritingPack parameter, all 3 hardcoded "咕咕" messages migrated to copywriting pack values. PetStateDisplay.tsx: new React component mapping 11 task state keys (idle through resting) to persona-driven messages via usePersona() hook. ReadingReport.tsx: remaining hardcoded "让咕咕帮你仔细阅读" replaced with persona-driven deepReadActionName. HomePetPage: passes copy to getBackendStatusMood(). Tests: 8 updated PetState + 11 new PetStateDisplay = 71 total. No backend changes. | Frontend 71/71 (8 updated PetState + 11 new PetStateDisplay + 52 existing), tsc clean, vite build ok, git diff --check clean. | PetSkin visual rendering still emoji/CSS placeholders only; no task-state visual animation. Phase 5-A2 layout stabilization or Phase 5-B1 task-state visual next. |

@@ -1,22 +1,67 @@
 import { describe, it, expect } from "vitest";
 import { getBackendStatusMood } from "./PetState";
+import { getPersonaCopywritingPack } from "./copywriting";
 
 describe("getBackendStatusMood", () => {
-  it("returns error when backend is not live", () => {
+  const cuteCopy = getPersonaCopywritingPack("gugu-default");
+  const proCopy = getPersonaCopywritingPack("professional-minimal");
+
+  it("returns error when backend is not live (default copy)", () => {
     const result = getBackendStatusMood(false, false);
     expect(result.mood).toBe("error");
-    expect(result.message).toContain("无法连接");
+    expect(result.message).toBe(cuteCopy.errorMessage);
   });
 
-  it("returns error when live but not ready", () => {
+  it("returns warning when live but not ready (default copy)", () => {
     const result = getBackendStatusMood(true, false);
     expect(result.mood).toBe("error");
-    expect(result.message).toContain("数据目录");
+    expect(result.message).toBe(cuteCopy.warningMessage);
   });
 
-  it("returns happy when both live and ready", () => {
+  it("returns happy when both live and ready (default copy)", () => {
     const result = getBackendStatusMood(true, true);
     expect(result.mood).toBe("happy");
-    expect(result.message).toContain("已就绪");
+    expect(result.message).toBe(cuteCopy.doneMessage);
+  });
+
+  // ── Persona-driven (explicit copy) ──
+
+  it("uses cute persona messages when cute copy is passed", () => {
+    const result = getBackendStatusMood(false, false, cuteCopy);
+    expect(result.message).toBe("咕咕遇到问题了...");
+  });
+
+  it("uses professional persona messages when pro copy is passed", () => {
+    const errorResult = getBackendStatusMood(false, false, proCopy);
+    expect(errorResult.message).toBe("出现错误。");
+
+    const warnResult = getBackendStatusMood(true, false, proCopy);
+    expect(warnResult.message).toBe("注意：检测到异常。");
+
+    const doneResult = getBackendStatusMood(true, true, proCopy);
+    expect(doneResult.message).toBe("操作完成。");
+  });
+
+  it("both cute and pro personas return non-empty messages for all states", () => {
+    const states: [boolean, boolean][] = [[false, false], [true, false], [true, true]];
+    for (const [live, ready] of states) {
+      const cuteResult = getBackendStatusMood(live, ready, cuteCopy);
+      const proResult = getBackendStatusMood(live, ready, proCopy);
+      expect(cuteResult.message.length).toBeGreaterThan(0);
+      expect(proResult.message.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("no longer hardcodes 咕咕 when pro persona is used", () => {
+    for (const [live, ready] of [[false, false], [true, false], [true, true]] as [boolean, boolean][]) {
+      const result = getBackendStatusMood(live, ready, proCopy);
+      expect(result.message).not.toContain("咕咕");
+    }
+  });
+
+  it("contains 咕咕 when using gugu-default copy (backward compatible)", () => {
+    // Default gugu persona messages DO contain 咕咕 — that's expected
+    const result = getBackendStatusMood(true, true, cuteCopy);
+    expect(result.message).toContain("咕咕");
   });
 });

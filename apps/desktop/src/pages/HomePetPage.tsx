@@ -47,14 +47,15 @@ export function HomePetPage({ onEnterLibrary, onEnterSettings, onEnterProjects }
         setPetState(
           getBackendStatusMood(
             live.status === "ok",
-            ready.status === "ready"
+            ready.status === "ready",
+            copy,
           )
         );
       } catch (err) {
         if (cancelled) return;
         setStatus("error");
         setPetState(
-          getBackendStatusMood(false, false)
+          getBackendStatusMood(false, false, copy)
         );
       }
     }
