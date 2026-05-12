@@ -7,11 +7,11 @@
 
 | Field | Value |
 |---|---|
-| Current Phase | Phase 4-C.1 — Archive suggestion hotfix complete; Phase 5 Pet Experience next |
-| Current Milestone | Phase 4-C.1: robust signal extraction (chunk fallback, summary/report claims), diagnostics, no_signal differentiation, frontend refresh after quick/deep read; backend 150/150 pass; frontend 20/20 pass; TypeScript clean |
+| Current Phase | Phase 5 — Pet Persona System + User Connection + Internal MVP (documentation alignment in progress) |
+| Current Milestone | Phase 5-A: Pet Persona Contract & Layout Stabilization (documentation-defined, coding not started) |
 | Last Updated | 2026-05-12 |
-| Last Task | Phase 4-C.1 hotfix: robust archive suggestion signal extraction, refresh after read, no_signal differentiation |
-| Current Risk Level | Low: Phase 4 complete; Phase 5 Pet Experience + Internal MVP next |
+| Last Task | Phase 5 documentation alignment: upgraded Phase 5 from "pet animations" to "Pet Persona System + Task Feedback + Onboarding + Internal MVP Packaging" |
+| Current Risk Level | Low: Phase 0–4 complete and stable; Phase 5 documentation ready, coding not started |
 
 ## 1. Product Boundary Snapshot
 
@@ -26,7 +26,7 @@ PDF import
 → project archive
 ```
 
-Not in MVP:
+Not in MVP (Phase 0–5):
 
 ```text
 MCP plugin market
@@ -36,6 +36,12 @@ related-work writing assistant
 complex Agent scheduler
 skill auto-loop
 cloud collaboration
+pet marketplace / skin editor
+Live2D / Rive / Lottie animation runtime (until persona contract stable)
+pet leveling / coins / affection points / gamified progression
+community sharing / cloud sync
+IP-copied character assets
+project-level Q&A / project-level RAG
 ```
 
 ## 2. Repository Layout
@@ -148,6 +154,11 @@ Update this section after scaffolding.
 | archive suggestion schema | `apps/backend/research_pet/schemas/archive_suggestion.py` | ArchiveSuggestionItem, ArchiveSuggestionResponse Pydantic contracts | runtime side effects | done |
 | archive suggestion service | `apps/backend/research_pet/services/archive_suggestion_service.py` | deterministic project suggestion scoring from local text signals | LLM calls, vector DB, external APIs | done |
 | archive suggestions API | `apps/backend/research_pet/api/archive_suggestions.py` | GET /api/documents/{id}/archive-suggestions | business logic, write operations | done |
+| persona schemas | `apps/backend/research_pet/schemas/persona.py` | PetPersona, PetCopywritingPack, PetSkin Pydantic contracts | runtime side effects | planned (Phase 5-A) |
+| persona config repo | `apps/backend/research_pet/repositories/persona_repo.py` | JSON persistence for persona config | LLM calls | planned (Phase 5-A) |
+| persona service | `apps/backend/research_pet/services/persona_service.py` | persona CRUD, copywriting resolution, state-to-message mapping | provider calls, research logic | planned (Phase 5-B) |
+| persona API | `apps/backend/research_pet/api/persona.py` | GET/PATCH persona config, GET copywriting strings | business logic | planned (Phase 5-B) |
+| onboarding API | `apps/backend/research_pet/api/onboarding.py` | first-run state tracking, persona selection, provider guidance | business logic | planned (Phase 5-C) |
 
 ## 4. Frontend Module Map
 
@@ -166,6 +177,10 @@ Update this section after scaffolding.
 | secure key store | `apps/desktop/src/api/secureKeyStore.ts` | Tauri keyring invoke wrapper with dev fallback | secret storage in localStorage | done |
 | stores | `apps/desktop/src/stores/` | shared UI state | direct file operations | future |
 | reading report | `apps/desktop/src/components/ReadingReport.tsx` | deep reading report display, claim/evidence UI, confidence badges, dev trace panel | backend data manipulation | done |
+| pet persona config | `apps/desktop/src/config/persona.ts` | persona type definitions, default copywriting, tone presets | research logic | planned (Phase 5-A) |
+| pet state display | `apps/desktop/src/features/pet/PetStateDisplay.tsx` | pet visual state/message from task feedback | provider logic | planned (Phase 5-B) |
+| pet copywriting | `apps/desktop/src/features/pet/petCopywriting.ts` | persona-driven string resolution for all UI labels | backend assumptions | planned (Phase 5-A) |
+| onboarding flow | `apps/desktop/src/pages/OnboardingPage.tsx` | first-run welcome, persona selection, provider guidance, first import guide | backend assumptions | planned (Phase 5-C) |
 
 ## 5. Tauri Module Map
 
@@ -449,18 +464,295 @@ User opens document detail page
 → Already archived → "已在相关项目中" message
 ```
 
-### Future Reading Flow
+### Persona System Flow (Phase 5-A)
 
 ```text
-DocumentVersion
-→ chunks
-→ context pack (Phase 3-A)
-→ quick summary schema (Phase 2)
-→ claim candidates (Phase 3-B)
-→ evidence binding (Phase 3-B)
-→ reading report schema (Phase 3-B)
-→ pet narration
-→ user-visible report
+App startup
+→ PersonaService loads active persona config from <data_dir>/config/persona.json
+→ PetCopywritingPack resolved (labels, messages, tone)
+→ Frontend PetStateDisplay uses persona-driven copywriting for all task messages
+→ All UI labels (action names, status messages, error hints) routed through copywriting pack
+→ Changing persona updates presentation only — scientific claims, evidence rules, provider behavior unchanged
+```
+
+### Pet State & Task Feedback Flow (Phase 5-B)
+
+```text
+Backend task state (importing/parsing/reading/thinking/recommending/done/warning/error)
+→ PetStateDisplay maps task state to:
+  → visual/motion placeholder (idle/importing/parsing/reading/thinking/done/warning/error/resting)
+  → user-facing message (from PetCopywritingPack)
+  → fallback/error behavior
+→ All reading/ask/archive pipelines use consistent task feedback
+→ Failures show next-action buttons, not raw diagnostics
+→ Developer diagnostics remain hidden by default
+```
+
+### Onboarding / First-run Flow (Phase 5-C)
+
+```text
+First launch detected (no RP_APP_DATA_DIR/persona config)
+→ Welcome screen with pet introduction
+→ Persona style selection (cute/academic/minimal/energetic)
+→ Provider configuration guidance (explain why, help configure)
+→ First PDF import guidance (drag-drop, what to expect)
+→ Gugu explains evidence-grounded reading process
+→ First quick/deep reading path completed
+→ Onboarding complete → normal home page
+```
+
+### Internal MVP Packaging Smoke Flow (Phase 5-D)
+
+```text
+Build installer → Install on clean Windows machine
+→ App starts, sidecar auto-launches
+→ First-run onboarding completes
+→ Provider config persists across restart
+→ Persona config persists across restart
+→ Import/read/ask/archive data persists across restart
+→ Friendly errors cover: provider down, PDF corrupt, network lost
+→ No developer panel required for normal use
+→ Internal feedback entry available
+```
+
+### Future Reading Flow
+
+## 7-A. Pet Persona System Design (Phase 5)
+
+### Conceptual Contract
+
+Phase 5 introduces the Pet Persona System to make Research Pet feel like a coherent research companion. The persona system controls presentation only — scientific claims, evidence rules, provider behavior, retrieval, and reading logic are never affected by persona changes.
+
+### PetPersona
+
+```python
+class PetPersona(BaseModel):
+    id: str                          # unique persona identifier
+    display_name: str                # user-facing name, e.g. "咕咕小企鹅", "Research Companion"
+    species_or_style_family: str     # e.g. "penguin", "minimal-dot", "abstract-geo"
+    visual_theme_id: str             # references a PetSkin/visual theme
+    motion_set_id: str               # references a motion/animation set
+    copywriting_pack_id: str         # references a PetCopywritingPack
+    tone: Literal["cute", "academic", "minimal", "energetic"]
+    enabled_task_states: list[str]   # which task states this persona supports
+    is_default: bool                 # at least one persona must be default
+```
+
+### PetCopywritingPack
+
+```python
+class PetCopywritingPack(BaseModel):
+    id: str
+    app_assistant_name: str          # e.g. "咕咕", "Research Pet"
+    quick_read_action: str           # e.g. "让咕咕快速读一下", "Quick Read"
+    deep_read_action: str            # e.g. "让咕咕深度阅读", "Deep Read"
+    ask_paper_action: str            # e.g. "问问咕咕这篇论文", "Ask This Paper"
+    archive_suggestion_action: str   # e.g. "咕咕建议归档", "Archive Suggestion"
+    # State-specific messages
+    idle_message: str
+    importing_message: str
+    parsing_message: str
+    reading_message: str
+    thinking_message: str
+    recommending_message: str
+    done_message: str
+    warning_message: str
+    error_message: str
+    resting_message: str
+    # Tone-specific
+    error_explanation_tone: str      # e.g. "friendly-but-direct", "technical-calm"
+    evidence_trust_explanation: str  # e.g. "playful-excited", "measured-professional"
+```
+
+### PetSkin / Visual Theme
+
+```python
+class PetSkin(BaseModel):
+    id: str
+    display_name: str
+    description: str
+    # State-to-asset mapping (paths relative to persona assets dir)
+    state_assets: dict[str, str]     # e.g. {"idle": "idle.png", "reading": "reading.gif"}
+    # Constraints
+    asset_license: str               # must be original, placeholder, or permissively licensed
+    ip_safe: bool                    # must be true for built-in skins
+```
+
+### Default Gugu Penguin Visual Baseline
+
+The default cute gugu penguin persona follows this visual direction:
+
+- **Silhouette**: Original round baby-penguin research companion. Compact rounded body, oversized head, tiny flippers, small feet. Strong simple silhouette readable at small desktop-pet sizes.
+- **Colors**: Black-and-white penguin body, warm yellow beak and feet. Default accent palette: teal / warm cream / soft neutral. Colors should remain replaceable by persona/skin.
+- **Expression**: Expressive eyes and simple face, low-aggression and friendly. Curious, diligent, supportive, and lightly academic tone.
+- **Academic accessories** (optional, for composition): Round glasses, teal scarf, small notebook, note pouch, or reading book. Not required for every state — use selectively to reinforce the research-reading companion identity.
+- **State variants**: idle, importing, parsing, reading, thinking, recommending, done, warning, error, resting. Each state should have a recognizable visual variation.
+- **Feel**: A research-reading companion, not a generic pet game character.
+
+**Asset rules for the default visual baseline:**
+
+- Built-in default visual assets must be original, placeholder, or permissively licensed.
+- Do not copy or closely imitate any existing game/anime/IP mascot, including Endfield-related penguin/admin designs.
+- Do not commit downloaded fan art, screenshots, or third-party character assets.
+- Future user-local persona packs may use local user-provided assets, but the project must not distribute third-party IP assets.
+
+**Implementation guidance:**
+
+- Phase 5-A coding should first implement simple placeholder SVG/CSS/state asset mapping.
+- Do not introduce Live2D/Rive/Lottie runtime before the persona contract and state mapping are stable.
+- Do not block Phase 5-A on final polished art.
+- Use this visual baseline as a direction for original assets, not as a requirement for exact illustration quality.
+
+### Critical Rules
+
+1. **Persona must not change research logic.** Changing persona must not change scientific claims, evidence rules, provider behavior, retrieval, or reading logic. Persona only affects: presentation, task narration, labels, visual state expression, and copywriting tone.
+
+2. **No hardcoded strings in UI.** Future code should route user-facing strings through the active PetCopywritingPack. Existing hardcoded strings like "咕咕阅读" should be migrated to persona-driven copy.
+
+3. **At least two personas.** The default gugu penguin persona (cute tone) must remain. At least one professional/minimal persona must exist as a validation target.
+
+4. **No IP infringement.** Built-in default assets must be original, placeholder, or permissively licensed. The project may be inspired by the broad appeal of cute internet penguin-like mascots, but must not copy or closely imitate any existing game/anime/IP character, asset, name, pose, or distinctive design. See the Default Gugu Penguin Visual Baseline section above for asset/IP rules.
+
+5. **No marketplace.** Phase 5 does not build a skin marketplace, custom skin upload, or skin editor. Future custom import should be possible but is not part of Phase 5 MVP.
+
+6. **No complex animation runtime.** Do not add Live2D, Rive, Lottie, or similar complex animation runtimes before the persona contract is stable and the basic visual/motion placeholders work. Phase 5 uses static or minimal animated assets with simple CSS/React transitions.
+
+### Phase 5-A: Pet Persona Contract & Layout Stabilization
+
+Goal: Create a stable product/persona contract before implementing visual polish.
+
+Scope:
+- Define PetPersona / PetSkin / PetCopywritingPack concepts in documentation and schemas
+- Stabilize where the pet appears in the layout: Home, Document Detail, Reading Result, Ask This Paper, Project Archive
+- Keep the default gugu penguin persona
+- Add at least one professional/minimal persona as a validation target
+
+Do not:
+- Build a marketplace; implement uploaded custom skins; add complex animation runtime; clone any existing IP character
+
+Acceptance:
+- Future implementation can switch pet name/copy/state feedback without breaking research functions
+- Documentation clearly separates visual skin, motion set, copywriting pack, and task state
+
+### Phase 5-B: Pet State & Task Feedback Polish
+
+Goal: Make task progress understandable without opening developer diagnostics.
+
+Scope:
+- Define pet states: idle, importing, parsing, reading, thinking, recommending, done, warning, error, resting
+- Map each state to: visual/motion placeholder, user-facing message, task trigger, fallback/error behavior
+- Ensure reading, ask-this-paper, and archive recommendation all use consistent task feedback
+
+Do not:
+- Expose raw provider diagnostics in normal UI
+- Hide real failures behind cute messages
+- Turn task feedback into a toy system
+
+Acceptance:
+- User can understand what is happening during import/read/ask/archive
+- Failure states provide next actions
+- Developer diagnostics remain hidden by default
+
+### Phase 5-C: Onboarding / First-run MVP Flow
+
+Goal: Build the first emotional connection and guide the user to the first successful paper reading.
+
+Scope:
+- First-run welcome; persona style selection; provider configuration guidance
+- First PDF import guidance; explanation of evidence-grounded reading
+- First successful quick/deep reading path
+
+Recommended flow: Welcome → choose persona style → configure provider → import first PDF → gugu explains reading process → show first result
+
+Do not:
+- Force users into advanced settings; expose internal trace during onboarding
+- Require command line, Docker, Python, or config-file editing
+
+Acceptance:
+- New user can understand what to do next
+- Onboarding supports both cute companion style and more professional style
+- The flow reinforces trust: evidence refs, local data, and uncertainty handling
+
+### Phase 5-D: Internal MVP Packaging Smoke
+
+Goal: Confirm the product behaves like an installable internal MVP, not a dev-only demo.
+
+Scope:
+- Windows package smoke; first-run persistence; provider config persistence
+- Persona config persistence; import/read/ask/archive persistence across restart
+- Friendly error coverage; internal feedback entry
+
+Acceptance:
+- Install/start/import/read/ask/archive/restart flow works
+- User data persists after restart
+- No developer panel is required for normal use
+- Failures have understandable next steps
+
+### Phase 5 Anti-Drift Rules
+
+Stop or ask for clarification if a task tries to:
+- Build a pet marketplace
+- Build a full skin editor
+- Add Live2D/Rive/Lottie runtime before the persona contract is stable
+- Introduce cloud sync/community sharing
+- Implement pet leveling, coins, affection points, or gamified progression beyond minimal milestone text
+- Clone "Endfield penguin", "administrator penguin", or any existing IP look
+- Rewrite reading/evidence/backend logic while doing pet UI work
+- Expose developer diagnostics in the main user flow
+- Add LangGraph/Celery/MCP/agent scheduler under the name of Phase 5 polish
+
+### Recommended Claude Code Task Prompts for Phase 5
+
+#### Phase 5-A Coding Prompt Template
+
+```
+Current phase: Phase 5-A — Pet Persona Contract & Layout Stabilization
+Task goal: Implement PetPersona schema, PetCopywritingPack schema, PetSkin schema, persona config persistence, and default persona; wire layout so pet appears consistently across Home/DocumentDetail/ReadingResult/AskThisPaper/ProjectArchive.
+Allowed scope: apps/backend/research_pet/schemas/persona.py, repositories/persona_repo.py, services/persona_service.py, api/persona.py; apps/desktop/src/config/persona.ts, features/pet/copywriting.ts; existing page layout adjustments.
+Forbidden scope: No animation runtime (Live2D/Rive/Lottie), no marketplace, no skin editor, no IP-copying assets, no reading/evidence/backend logic changes.
+Implementation requirements: PetPersona/PetCopywritingPack/PetSkin Pydantic schemas, JSON persistence, API endpoints, TypeScript types, persona-driven copy for at least top 3 user-facing strings.
+Required tests: Backend tests for persona CRUD, copywriting resolution; frontend tests for persona-driven string resolution.
+Acceptance gates: Switching persona changes labels/messages but not research output; two personas exist (default cute + professional minimal); layout positions pet consistently.
+Expected output: Inspection Summary, Files Changed, Design Decisions, Tests Run, Remaining Risks, PROJECT_MAP.md update.
+```
+
+#### Phase 5-B Coding Prompt Template
+
+```
+Current phase: Phase 5-B — Pet State & Task Feedback Polish
+Task goal: Implement complete pet state machine: idle/importing/parsing/reading/thinking/recommending/done/warning/error/resting; map each state to visual placeholder + copywriting message + task trigger; wire into all import/read/ask/archive pipelines.
+Allowed scope: apps/desktop/src/features/pet/PetStateDisplay.tsx, petStateMachine.ts; apps/backend/research_pet/services/persona_service.py (state-to-message mapping); existing page components (state display integration).
+Forbidden scope: No raw diagnostics in normal UI; no hiding real failures behind cute messages; no gamification (leveling/coins/affection); no complex animation runtime.
+Implementation requirements: Consistent task feedback across import/read/ask/archive; failure states show next-action buttons; all user-facing messages route through PetCopywritingPack.
+Required tests: Frontend tests for state-to-message mapping, state transitions; backend tests for task state → feedback mapping.
+Acceptance gates: User can understand what is happening during all operations; failure states provide actionable next steps; developer diagnostics hidden by default.
+Expected output: Inspection Summary, Files Changed, Design Decisions, Tests Run, Remaining Risks, PROJECT_MAP.md update.
+```
+
+#### Phase 5-C Coding Prompt Template
+
+```
+Current phase: Phase 5-C — Onboarding / First-run MVP Flow
+Task goal: Build first-run onboarding: welcome screen → persona selection → provider setup guide → first PDF import guide → gugu explains reading process → first reading success.
+Allowed scope: apps/desktop/src/pages/OnboardingPage.tsx; apps/backend/research_pet/api/onboarding.py, services/onboarding_service.py; onboarding-related frontend components; App.tsx routing for onboarding.
+Forbidden scope: No advanced settings exposure during onboarding; no internal trace display; no command-line/Docker/Python/config-file requirements; no reading/evidence logic changes.
+Implementation requirements: Flow detection (first-run check); persona style selection (cute/academic/minimal); provider config guidance with test connection; first PDF import with drag-drop explanation; evidence-grounded reading explanation; onboarding completion state persisted.
+Required tests: Frontend tests for onboarding flow states; backend tests for first-run detection and completion persistence.
+Acceptance gates: New user understands what to do next; onboarding supports both cute and professional styles; flow reinforces trust in evidence refs, local data, and uncertainty handling.
+Expected output: Inspection Summary, Files Changed, Design Decisions, Tests Run, Remaining Risks, PROJECT_MAP.md update.
+```
+
+#### Phase 5-D Coding Prompt Template
+
+```
+Current phase: Phase 5-D — Internal MVP Packaging Smoke
+Task goal: Verify and harden packaged Windows app: installer smoke, first-run persistence, provider config persistence, persona config persistence, import/read/ask/archive persistence across restart, friendly error coverage, internal feedback entry.
+Allowed scope: Tauri config verification; sidecar lifecycle hardening; error boundary components; persistence verification scripts; packaging smoke documentation.
+Forbidden scope: No new features; no reading/evidence logic changes; no complex animation; no cloud sync.
+Implementation requirements: Windows installer verified; all config/artifacts persist after restart; friendly errors for provider down/PDF corrupt/network lost; feedback entry mechanism (e.g., simple form or file write).
+Required tests: Manual smoke checklist (install/start/import/read/ask/archive/restart); automated persistence tests if feasible.
+Acceptance gates: Install → start → import → read → ask → archive → restart → all data persists; no developer panel required for normal use; failures have understandable next steps.
+Expected output: Smoke test report, Files Changed, Known Issues, PROJECT_MAP.md update.
 ```
 
 ### Phase 1 Manual Acceptance (2026-05-11)
@@ -1068,3 +1360,4 @@ Phase 4-B must **not**:
 | 2026-05-12 | Phase 4-B.1 UX Polish | Frontend-only UX polish: replaced select with project card list in Add-to-Project (clearer selection, icon-based state messages); restructured DocumentDetailPage layout (action area near top, Ask This Paper near report); added navigation context (back label changes based on library vs project origin, project badge); project doc rows now have explicit "查看" button. No backend changes. Tests: backend 128/128 pass (untouched), frontend 18/18 pass, tsc clean. | Navigation context lost on page refresh (falls back to library). DocumentDetailPage ~425 lines within threshold. | Project card list may be less convenient with 20+ projects. |
 | 2026-05-12 | Phase 4-C Lightweight Archive Suggestion | Backend: schema (archive_suggestion.py), service (archive_suggestion_service.py) with deterministic keyword overlap + substring matching scoring, API endpoint (GET /api/documents/{id}/archive-suggestions), registered in main.py. Frontend: types + getArchiveSuggestions in client.ts, ArchiveSuggestion component with all states (loading/no_projects/no_signal/already_archived/suggested/error/failed), accept/dismiss actions, integrated into DocumentDetailPage. Tests: 14 new backend tests, 2 new frontend test cases. All tests pass (backend 142/142, frontend 20/20, tsc clean). | Scoring is heuristic keyword overlap — may be weak for vague projects/documents; suggestions not persisted; dismiss is client-side only. | No automatic archive; no project-level Q&A/RAG; no Ask v2; no token optimization; no Skill/MCP/scheduler/knowledge graph. |
 | 2026-05-12 | Phase 4-C.1 Hotfix | Backend: added chunk text fallback (first 5 chunks) as signal source, expanded summary/report signal extraction (key_contributions, limitations, claim text), diagnostics field (signal_sources, token counts, sources_used, project_count), no_signal_reason differentiation (document_has_no_signals vs no_overlap), fixed misleading messages. Frontend: ArchiveSuggestion accepts refreshKey prop, DocumentDetailPage bumps refresh key after quick read success + deep report loaded via new ReadingReport onReportLoaded callback. Tests: 8 new test cases (summary/report signal extraction, chunk fallback, no_signal differentiation, diagnostics). All tests pass (backend 150/150, frontend 20/20, tsc clean). | Heuristic matching remains non-semantic; DeepSeek provider JSON/quick-read runtime crash recorded as separate risk not fixed here. |
+| 2026-05-12 | Phase 5 Documentation Alignment | Documentation-only update: upgraded Phase 5 from "pet animations" to "Pet Persona System + Task Feedback + Onboarding + Internal MVP Packaging". Added Pet Persona design contract (PetPersona/PetCopywritingPack/PetSkin schemas), Phase 5-A/B/C/D breakdown, persona layout stabilization rules, task feedback state mapping, onboarding flow, IP/inspiration boundary, anti-drift rules, and coding task prompt templates. Updated PROJECT_MAP.md, ROADMAP.md, PROJECT_BASELINE.md, ARCHITECTURE.md, CHANGELOG_AGENT.md. No code changes. | Not run (documentation only). | Phase 5 coding not started. |

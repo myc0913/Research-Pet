@@ -450,22 +450,30 @@ MVP：
 - 项目知识图谱
 - 自动研究洞察
 
-### 6.6 Pet System
+### 6.6 Pet Persona System
 
-MVP：
+MVP (Phase 5):
 
-- 状态动画
+- PetPersona 配置（id, displayName, species/style, visualThemeId, motionSetId, copywritingPackId, tone, enabled task states）
+- PetCopywritingPack（app名称、操作名称、状态消息、错误解释语气、证据/信任说明语气）
+- PetSkin / visual theme（静态或最小动画资产、状态到资产映射、无版权依赖）
+- 状态动画（idle/importing/parsing/reading/thinking/recommending/done/warning/error/resting）
 - 点击互动
 - 新手引导
 - 阅读任务状态反馈
-- 成功 / 失败反馈
+- 成功/失败反馈
+- 至少两个 persona：默认 cute gugu 企鹅 + 至少一个专业/极简风格
 
-后置：
+Persona 改变不得影响：科学声明、证据规则、provider 行为、检索或阅读逻辑。Persona 仅影响：展示、任务叙述、标签和视觉状态表达。
+
+后置（Phase 6+）：
 
 - 长期记忆泡泡
 - 个性化称呼
 - 周报提醒
-- 学士帽 / 实验袍 / 金企鹅等里程碑皮肤
+- 用户自定义 persona 导入
+- 高级动画系统（Live2D/Rive/Lottie——仅在 persona 契约稳定后）
+- 学士帽/实验袍/金企鹅等里程碑外观（最小化、非游戏化）
 
 ---
 
@@ -1054,30 +1062,132 @@ direct_fact claims 均有 evidence_refs
 
 ---
 
-### Phase 5：宠物体验增强与内测 MVP
+### Phase 5：Pet Persona System + 用户连接层 + 内测 MVP 打磨
 
-目标：让产品从“能用”变成“愿意用”。
+目标：让产品从”能用”变成”愿意回访的研究伴侣”。这不是简单的”加宠物动画”，而是建立 Pet Persona System（宠物角色系统）、任务反馈表达、首次引导和内部 MVP 包装。
 
-必须完成：
+#### Phase 5-A: Pet Persona Contract & Layout Stabilization
+
+目标：在视觉打磨之前，先建立稳定的产品/角色契约。
+
+范围：
+- 在文档和 schema 中定义 PetPersona / PetSkin / PetCopywritingPack 概念
+- 明确未来代码应移除硬编码的”咕咕阅读”风格字符串，改为通过 persona-driven copy 路由
+- 稳定宠物在布局中的位置：首页、文档详情、阅读结果、Ask This Paper、项目归档
+- 保留默认的 gugu 小企鹅 persona
+- 添加至少一个专业/极简 persona 作为后续编码的验证目标
+
+禁止：
+- 构建市场；实现上传自定义皮肤；添加复杂动画运行时；克隆任何现有 IP 角色
+
+验收：
+- 未来实现可以在不破坏研究功能的情况下切换宠物名称/文案/状态反馈
+- 文档清晰区分视觉皮肤、动作集、文案包和任务状态
+
+#### Phase 5-B: Pet State & Task Feedback Polish
+
+目标：让用户在不打开开发者诊断的情况下理解任务进度。
+
+范围：
+- 定义宠物状态：idle, importing, parsing, reading, thinking, recommending, done, warning, error, resting
+- 每个状态映射到：视觉/动作占位符、用户可见消息、任务触发器、降级/错误行为
+- 确保 reading、ask-this-paper 和 archive recommendation 使用一致的任务反馈
+
+禁止：
+- 在正常 UI 中暴露原始 provider 诊断
+- 用可爱消息掩盖真实失败
+- 把任务反馈变成玩具系统
+
+验收：
+- 用户能理解 import/read/ask/archive 期间发生了什么
+- 失败状态提供下一步操作
+- 开发者诊断默认隐藏
+
+#### Phase 5-C: Onboarding / First-run MVP Flow
+
+目标：建立第一次情感连接，引导用户完成第一次成功论文阅读。
+
+范围：
+- 首次欢迎；persona 风格选择；provider 配置引导
+- 首次 PDF 导入引导；证据基础阅读说明
+- 首次快速/深度阅读成功路径
+
+推荐流程：欢迎 → 选择 persona 风格 → 配置 provider → 导入第一篇 PDF → 咕咕解释阅读流程 → 展示第一篇结果
+
+禁止：
+- 强制用户进入高级设置；在引导过程中暴露内部 trace
+- 要求命令行、Docker、Python 或配置文件编辑
+
+验收：
+- 新用户知道下一步该做什么
+- 引导支持可爱陪伴风格和更专业的风格
+- 流程强化信任：证据引用、本地数据和不确定性处理
+
+#### Phase 5-D: Internal MVP Packaging Smoke
+
+目标：确认产品行为像可安装的内部 MVP，而非仅开发演示。
+
+范围：
+- Windows 安装包 smoke；首次运行持久化；provider 配置持久化
+- Persona 配置持久化；import/read/ask/archive 重启后持久化
+- 友好错误覆盖；内部反馈入口
+
+验收：
+- 安装/启动/导入/阅读/追问/归档/重启流程正常
+- 用户数据重启后保留
+- 正常使用不需要开发者面板
+- 失败有可理解的下一步
+
+### Phase 5 反偏航规则
+
+如果任务尝试以下操作，停止或要求澄清：
 
 ```text
-- 咕咕基础动画
-- 新手引导完整流程
-- 阅读过程状态表达
-- 里程碑雏形
-- 友好错误体系
-- 内测反馈入口
-- Windows 安装包
+- 构建宠物市场
+- 构建完整皮肤编辑器
+- 在 persona 契约稳定之前添加 Live2D/Rive/Lottie 运行时
+- 引入云同步/社区分享
+- 实现宠物等级、金币、好感度或超出最小里程碑文本的游戏化进度
+- 克隆”终末地企鹅”、”管理员企鹅”或任何现有 IP 外观
+- 在做宠物 UI 工作时重写阅读/证据/后端逻辑
+- 在主用户流程中暴露开发者诊断
+- 以 Phase 5 打磨为名添加 LangGraph/Celery/MCP/agent scheduler
 ```
 
-验收 Gate：
+### IP 与灵感边界
 
 ```text
-新用户可在 5 分钟内完成首次阅读
-不打开开发者面板也能理解发生了什么
-失败时知道下一步该怎么做
-打包版可安装、启动、导入、阅读、退出、重启后数据仍在
+- 项目可以受流行的互联网可爱企鹅类 mascot 的广泛吸引力启发。
+- 项目不得复制或密切模仿任何现有游戏/动漫/IP 角色、资产、名称、姿势或独特设计。
+- 除非许可明确且兼容，否则不得下载或提交第三方角色资产。
+- 内置默认资产应为原创、占位或宽松许可。
+- 未来用户导入的 persona 包应被视为用户提供的本地资产，而非分发的项目资产。
 ```
+
+### 默认 Gugu 企鹅视觉基线
+
+默认 cute gugu 企鹅 persona 遵循以下视觉方向：
+
+- **轮廓**：原创圆润小企鹅研究伴侣。紧凑圆身体、大头、小翅膀、小脚。简洁强辨识度轮廓，在桌面宠物小尺寸下依然可读。
+- **配色**：黑白企鹅身体、暖黄色喙和脚。默认强调色：teal / warm cream / soft neutral。颜色应可通过 persona/skin 替换。
+- **表情**：富有表现力的眼睛和简洁面部，低攻击性、友好。整体气质：好奇、勤奋、支持性、轻学术感。
+- **学术配件**（可选，用于构图）：圆眼镜、teal 围巾、小笔记本、便签袋或阅读书。不需要每个状态都出现——选择性使用以强化"研究阅读伴侣"身份。
+- **状态变体**：idle, importing, parsing, reading, thinking, recommending, done, warning, error, resting。每个状态应有可辨别的视觉变化。
+- **感觉**：研究阅读伴侣，而非通用宠物游戏角色。
+
+**默认视觉资产的规则：**
+
+- 内置默认视觉资产必须为原创、占位或宽松许可。
+- 不得复制或密切模仿任何现有游戏/动漫/IP  mascot，包括终末地相关企鹅/管理员设计。
+- 不得提交下载的同人图、截图或第三方角色资产。
+- 未来用户本地的 persona 包可使用用户提供的本地资产，但项目不得分发第三方 IP 资产。
+
+**实现指导：**
+
+- Phase 5-A 编码应首先实现简单的占位 SVG/CSS/状态资产映射。
+- 在 persona 契约和状态映射稳定之前，不要引入 Live2D/Rive/Lottie 运行时。
+- 不要因为等待最终精美美术而阻塞 Phase 5-A。
+- 将此视觉基线作为原创资产的方向，而非对精确插画质量的要求。
 
 ---
 

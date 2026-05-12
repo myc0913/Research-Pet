@@ -4,12 +4,13 @@
 
 ## 0. Current Phase
 
-**Phase 4 — Ask This Paper and Basic Project Archive**
+**Phase 5 — Pet Persona System + User Connection + Internal MVP (NEXT)**
 
 Goal:
 
 ```text
-Enable grounded single-paper questions and basic project organization.
+Transform Research Pet from a usable research tool into a research companion users are willing to return to.
+Focused on user connection, pet identity, task feedback, onboarding, and internal MVP packaging.
 ```
 
 ## 1. Phase Progression Rules
@@ -348,28 +349,215 @@ No cross-project global QA.
 No autonomous high-risk writes.
 ```
 
-## 7. Phase 5 — Pet Experience and Internal MVP
+## 7. Phase 5 — Pet Persona System + User Connection + Internal MVP
 
 ### Objective
 
-Make the product pleasant and usable for internal testing.
+Transform Research Pet from a usable research tool into a research companion users are willing to return to. This phase is NOT about complex pet simulation, skin marketplace, or visual gimmicks. It is about user connection, pet identity, task feedback, onboarding, and internal MVP packaging.
 
-### Required Deliverables
+### Product Positioning Upgrade (2026-05-12)
 
-- Basic pet animations/states.
-- Complete onboarding flow.
-- Reading progress state expression.
-- Friendly error system.
-- Feedback entry.
-- Windows installer smoke.
+Phase 5 is not merely "add pet animations". Phase 5 is "Pet Persona System + user connection layer + onboarding/internal MVP polish".
 
-### Exit Gate
+The goal is to make Research Pet feel like a coherent research companion:
+- The pet has a configurable identity/persona.
+- Task feedback is expressed through the pet.
+- Onboarding builds user connection.
+- Copywriting aligns with the selected persona.
+- The app remains academically serious, evidence-grounded, and useful.
+
+### IP and Inspiration Boundary
+
+- The project may be inspired by the broad appeal of cute internet penguin-like mascots.
+- The project must NOT copy or closely imitate any existing game/anime/IP character, asset, name, pose, or distinctive design.
+- Do NOT download or commit third-party character assets unless license is explicit and compatible.
+- Built-in default assets should be original, placeholder, or permissively licensed.
+- Future user-imported persona packs should be treated as user-provided local assets, not distributed project assets.
+
+### Default Gugu Penguin Visual Baseline
+
+The default cute gugu penguin persona follows this visual direction:
+
+- **Silhouette**: Original round baby-penguin research companion. Compact rounded body, oversized head, tiny flippers, small feet. Strong simple silhouette readable at small desktop-pet sizes.
+- **Colors**: Black-and-white penguin body, warm yellow beak and feet. Default accent palette: teal / warm cream / soft neutral. Colors should remain replaceable by persona/skin.
+- **Expression**: Expressive eyes and simple face, low-aggression and friendly. Curious, diligent, supportive, and lightly academic tone.
+- **Academic accessories** (optional): Round glasses, teal scarf, small notebook, note pouch, or reading book. Used selectively to reinforce the research-reading companion identity.
+- **State variants**: idle, importing, parsing, reading, thinking, recommending, done, warning, error, resting.
+- **Feel**: A research-reading companion, not a generic pet game character.
+
+**Asset rules**: Built-in default visual assets must be original, placeholder, or permissively licensed. Do not copy or closely imitate any existing IP mascot, including Endfield-related designs. Do not commit downloaded fan art or third-party character assets.
+
+**Implementation guidance**: Phase 5-A should first implement simple placeholder SVG/CSS/state asset mapping. Do not introduce Live2D/Rive/Lottie before the persona contract is stable. Do not block Phase 5-A on final polished art. Use this baseline as direction for original assets, not exact illustration quality.
+
+### Phase 5-A: Pet Persona Contract & Layout Stabilization
+
+**Goal:** Create a stable product/persona contract before implementing visual polish.
+
+**Scope:**
+- Define PetPersona / PetSkin / PetCopywritingPack concepts in documentation and schemas.
+- Make clear that future code should remove hardcoded "咕咕阅读" style strings where appropriate and route them through persona-driven copy.
+- Stabilize where the pet appears in the layout: Home, Document Detail, Reading Result, Ask This Paper, Project Archive.
+- Keep the default gugu penguin persona.
+- Add at least one professional/minimal persona as a validation target in later coding.
+
+**Do not:**
+- Build a marketplace.
+- Implement uploaded custom skins.
+- Add complex animation runtime.
+- Clone any existing IP character.
+
+**Acceptance:**
+- Future implementation can switch pet name/copy/state feedback without breaking research functions.
+- Documentation clearly separates visual skin, motion set, copywriting pack, and task state.
+
+### Phase 5-B: Pet State & Task Feedback Polish
+
+**Goal:** Make task progress understandable without opening developer diagnostics.
+
+**Scope:**
+- Define pet states: idle, importing, parsing, reading, thinking, recommending, done, warning, error, resting.
+- Map each state to: visual/motion placeholder, user-facing message, task trigger, fallback/error behavior.
+- Ensure reading, ask-this-paper, and archive recommendation all use consistent task feedback.
+
+**Do not:**
+- Expose raw provider diagnostics in normal UI.
+- Hide real failures behind cute messages.
+- Turn task feedback into a toy system.
+
+**Acceptance:**
+- User can understand what is happening during import/read/ask/archive.
+- Failure states provide next actions.
+- Developer diagnostics remain hidden by default.
+
+### Phase 5-C: Onboarding / First-run MVP Flow
+
+**Goal:** Build the first emotional connection and guide the user to the first successful paper reading.
+
+**Scope:**
+- First-run welcome.
+- Persona style selection.
+- Provider configuration guidance.
+- First PDF import guidance.
+- Explanation of evidence-grounded reading.
+- First successful quick/deep reading path.
+
+**Recommended flow:** Welcome → choose persona style → configure provider → import first PDF → gugu explains reading process → show first result.
+
+**Do not:**
+- Force users into advanced settings.
+- Expose internal trace during onboarding.
+- Require command line, Docker, Python, or config-file editing.
+
+**Acceptance:**
+- New user can understand what to do next.
+- Onboarding supports both cute companion style and more professional style.
+- The flow reinforces trust: evidence refs, local data, and uncertainty handling.
+
+### Phase 5-D: Internal MVP Packaging Smoke
+
+**Goal:** Confirm the product behaves like an installable internal MVP, not a dev-only demo.
+
+**Scope:**
+- Windows package smoke.
+- First-run persistence.
+- Provider config persistence.
+- Persona config persistence.
+- Import/read/ask/archive persistence across restart.
+- Friendly error coverage.
+- Internal feedback entry.
+
+**Acceptance:**
+- Install/start/import/read/ask/archive/restart flow works.
+- User data persists after restart.
+- No developer panel is required for normal use.
+- Failures have understandable next steps.
+
+### Phase 5 Anti-Drift Rules
+
+Stop or ask for clarification if a task tries to:
+
+```text
+- Build a pet marketplace.
+- Build a full skin editor.
+- Add Live2D/Rive/Lottie runtime before the persona contract is stable.
+- Introduce cloud sync/community sharing.
+- Implement pet leveling, coins, affection points, or gamified progression beyond minimal milestone text.
+- Clone "Endfield penguin", "administrator penguin", or any existing IP look.
+- Rewrite reading/evidence/backend logic while doing pet UI work.
+- Expose developer diagnostics in the main user flow.
+- Add LangGraph/Celery/MCP/agent scheduler under the name of Phase 5 polish.
+```
+
+### Phase 5 Coding Task Prompt Templates
+
+#### Phase 5-A Coding Prompt
+
+```
+Current phase: Phase 5-A — Pet Persona Contract & Layout Stabilization
+Task goal: Implement PetPersona schema, PetCopywritingPack schema, PetSkin schema, persona config persistence, and default persona; wire layout so pet appears consistently across all pages.
+Allowed scope: apps/backend/research_pet/schemas/persona.py, repositories/persona_repo.py, services/persona_service.py, api/persona.py; apps/desktop/src/config/persona.ts, features/pet/copywriting.ts; existing page layout adjustments.
+Forbidden scope: No animation runtime, no marketplace, no skin editor, no IP-copying assets, no reading/evidence/backend logic changes.
+Implementation requirements: Schemas for PetPersona/PetCopywritingPack/PetSkin; JSON persistence; API endpoints; TypeScript types; persona-driven copy for at least top 3 user-facing strings.
+Required tests: Backend tests for persona CRUD, copywriting resolution; frontend tests for persona-driven string resolution.
+Acceptance gates: Switching persona changes labels/messages but not research output; two personas exist; pet layout position consistent.
+```
+
+#### Phase 5-B Coding Prompt
+
+```
+Current phase: Phase 5-B — Pet State & Task Feedback Polish
+Task goal: Implement complete pet state machine (idle/importing/parsing/reading/thinking/recommending/done/warning/error/resting); map each state to visual + message + trigger; wire into all pipelines.
+Allowed scope: apps/desktop/src/features/pet/PetStateDisplay.tsx, petStateMachine.ts; persona_service.py state-to-message mapping; existing page components.
+Forbidden scope: No raw diagnostics in normal UI; no hiding real failures; no gamification; no complex animation runtime.
+Required tests: Frontend tests for state mapping/transitions; backend tests for task state → feedback mapping.
+Acceptance gates: User understands all operation states; failure states provide next actions; developer diagnostics hidden.
+```
+
+#### Phase 5-C Coding Prompt
+
+```
+Current phase: Phase 5-C — Onboarding / First-run MVP Flow
+Task goal: Build first-run onboarding: welcome → persona selection → provider setup → first import → reading explanation → first success.
+Allowed scope: OnboardingPage.tsx; onboarding backend API/service; App.tsx routing; onboarding-related components.
+Forbidden scope: No advanced settings exposure; no internal trace; no CLI/Docker/Python/config-file requirements; no reading/evidence logic changes.
+Required tests: Frontend tests for onboarding states; backend tests for first-run detection and completion.
+Acceptance gates: New user understands what to do next; supports cute and professional styles; reinforces trust.
+```
+
+#### Phase 5-D Coding Prompt
+
+```
+Current phase: Phase 5-D — Internal MVP Packaging Smoke
+Task goal: Verify packaged Windows app: installer, persistence, error coverage, feedback entry.
+Allowed scope: Tauri config; sidecar hardening; error boundaries; persistence verification; smoke documentation.
+Forbidden scope: No new features; no logic changes; no complex animation; no cloud sync.
+Required tests: Manual smoke checklist (install/start/import/read/ask/archive/restart); automated persistence tests.
+Acceptance gates: Full flow works; data persists after restart; no dev panel needed; errors have next steps.
+```
+
+### Phase 5 Overall Exit Gate
 
 ```text
 - New user completes first reading within 5 minutes.
 - Normal UI is understandable without developer panel.
 - Failures provide next-step buttons.
 - Packaged app can install, start, import, read, exit, restart, and retain data.
+- Persona switching changes presentation but not research output.
+- Onboarding supports at least two persona styles (cute + professional).
+```
+
+### Phase 5 Forbidden Work
+
+```text
+No pet marketplace.
+No full skin editor.
+No Live2D/Rive/Lottie runtime before persona contract is stable.
+No cloud sync/community sharing.
+No pet leveling, coins, affection points, or gamified progression.
+No IP-infringing character assets.
+No rewriting reading/evidence/backend logic during pet UI work.
+No exposing developer diagnostics in main user flow.
+No LangGraph/Celery/MCP/agent scheduler under Phase 5 polish.
 ```
 
 ## 8. Phase 6+ Backlog
@@ -384,3 +572,7 @@ Only after MVP gates are stable:
 6. Related Work writing assistant.
 7. Agent Scheduler.
 8. Plugin market.
+9. Advanced pet animation system (Live2D/Rive/Lottie — only after persona contract stable).
+10. Custom persona/skin import by users.
+11. Pet milestone cosmetics (minimal, non-gamified).
+12. Multi-turn Ask conversation history.

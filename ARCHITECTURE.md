@@ -26,9 +26,11 @@ Tauri Shell
 │   ├── pages
 │   ├── components
 │   ├── features
+│   │   └── pet (persona state, copywriting, visual display)
 │   ├── api client
 │   ├── stores
 │   └── config
+│       └── persona config (TypeScript types, default copywriting)
 │
 ├── Tauri Commands
 │   ├── sidecar lifecycle
@@ -38,12 +40,16 @@ Tauri Shell
 │
 └── Python FastAPI Sidecar
     ├── api routers
+    │   └── persona API (config, copywriting)
     ├── services
+    │   └── persona service (CRUD, copywriting resolution, state mapping)
     ├── repositories
+    │   └── persona repo (JSON persistence)
     ├── schemas
+    │   └── persona schemas (PetPersona, PetCopywritingPack, PetSkin)
     ├── providers
     ├── core config/paths/logging/errors
-    └── local stores: SQLite/files/vector index
+    └── local stores: JSON files
 ```
 
 ## 3. Backend Layer Rules
@@ -172,6 +178,8 @@ Purpose:
 
 - Domain-specific frontend modules such as pet, documents, reading, projects.
 - Feature-level hooks and components.
+- Pet persona state display, copywriting resolution, and visual state rendering.
+- Must not: contain provider logic, bypass persona copywriting for hardcoded strings, or expose developer diagnostics in normal UI.
 
 ### 4.4 `api/`
 
@@ -326,6 +334,81 @@ LLM-generated DOI/authors/venue treated as metadata truth
 external search results displayed as PDF evidence
 ```
 
+## 9-A. Pet Persona System Boundary (Phase 5)
+
+The Pet Persona System controls how the product presents itself to the user. It is a presentation-layer concern and must never cross into research logic.
+
+### Persona Components
+
+```text
+PetPersona          — identity, display name, tone, enabled states
+PetCopywritingPack  — all user-facing strings (labels, messages, error hints)
+PetSkin             — visual assets, state-to-asset mapping
+PetState            — task state machine with user-visible expression
+```
+
+### PetSkin / Visual Asset Boundary
+
+Default gugu penguin visual baseline (see PROJECT_MAP.md for full description):
+- Original round baby-penguin research companion silhouette.
+- Black-and-white body, warm yellow beak/feet, teal/warm cream accents.
+- Expressive eyes, low-aggression, friendly, lightly academic.
+- State variants for all task states (idle through resting).
+- Academic accessories (glasses, scarf, notebook) optional and selective.
+
+Built-in default visual assets must be:
+- Original, placeholder, or permissively licensed.
+- NOT copied from any existing game/anime/IP mascot (including Endfield-related designs).
+- NOT downloaded fan art, screenshots, or third-party character assets.
+
+Implementation order: simple SVG/CSS placeholder → state asset mapping → persona contract stable → (future) advanced animation. Do not introduce Live2D/Rive/Lottie before the persona contract and state mapping are stable. Do not block Phase 5-A on final polished art.
+
+### Dependency Direction
+
+```text
+Frontend pages/components → PetCopywritingPack (resolve strings)
+                          → PetStateDisplay (show task progress)
+                          → PetSkin (render visual state)
+
+Backend persona API → PersonaService → PersonaRepository → JSON config
+                   → PetCopywritingPack → string resolution for API messages
+```
+
+### Critical Boundary: Persona Must Not Cross Into Research
+
+```text
+ALLOWED:
+  Persona → user-facing labels, action names, status messages
+  Persona → visual state expression, idle/working/error animations
+  Persona → error explanation tone, evidence trust explanation tone
+  Persona → onboarding flow text and guidance
+
+FORBIDDEN:
+  Persona → scientific claims, evidence rules, confidence labels
+  Persona → provider behavior, model selection, API parameters
+  Persona → retrieval strategy, chunk selection, context packing
+  Persona → reading report structure, claim type determination
+  Persona → evidence validation rules, user_visible filtering
+```
+
+### Pet State Feedback Rules
+
+```text
+Frontend pet state display → reads task state from backend response
+                           → maps through PetCopywritingPack for message
+                           → maps through PetSkin for visual placeholder
+                           → never exposes raw provider diagnostics
+                           → failure states always include next-action buttons
+```
+
+### Persona Config Persistence
+
+```text
+Persona config → <data_dir>/config/persona.json (active persona id + overrides)
+Built-in personas → apps/backend/research_pet/config/personas/ (default definitions)
+User overrides → merged on top of built-in, never mutate built-in files
+```
+
 ## 10. Refactor Policy
 
 Refactor is allowed when:
@@ -353,5 +436,7 @@ Before claiming completion, Claude Code must check:
 - Did any frontend file duplicate raw fetch logic?
 - Did any backend router contain business workflow logic?
 - Did any LLM output bypass schema/evidence validation?
+- Did any persona change affect scientific claims, evidence rules, or reading logic?
+- Did any user-facing string bypass the PetCopywritingPack?
 - Did PROJECT_MAP.md reflect the true current structure?
 ```

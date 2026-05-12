@@ -2,6 +2,68 @@
 
 > This file is a compressed memory log for Claude Code work. Update it after every task. Keep entries concise and factual.
 
+## 2026-05-12 — Phase 5 / Default Visual Baseline Patch (docs only, no code)
+
+### Goal
+Add confirmed default visual direction for the cute gugu penguin persona after Phase 5 documentation alignment. Give future coding tasks a clearer visual target without changing the Phase 5 plan.
+
+### Files Changed
+- `PROJECT_MAP.md`: edit — added "Default Gugu Penguin Visual Baseline" section before Critical Rules with silhouette, colors, expression, accessories, state variants, asset rules, and implementation guidance. Updated Critical Rule #4 to cross-reference the visual baseline.
+- `PROJECT_BASELINE.md`: edit — replaced old IP boundary placeholder text with full "默认 Gugu 企鹅视觉基线" section (Chinese), including silhouette, colors, expression, accessories, state variants, asset rules, and implementation guidance.
+- `ROADMAP.md`: edit — replaced old "current gugu penguin visual is a placeholder" line with full "Default Gugu Penguin Visual Baseline" section (English), including silhouette, colors, expression, accessories, state variants, asset/IP rules, and implementation guidance.
+- `ARCHITECTURE.md`: edit — added "PetSkin / Visual Asset Boundary" subsection in section 9-A with condensed visual baseline, asset origin rules, and implementation ordering.
+- `CHANGELOG_AGENT.md`: this entry.
+
+### Design Decisions
+- Visual baseline is directional, not prescriptive — describes the feel and silhouette, not exact pixel specifications.
+- Implementation ordering explicit: placeholder SVG/CSS first, persona contract stable first, then advanced animation later.
+- Explicitly blocks Live2D/Rive/Lottie before persona contract and state mapping are stable.
+- Explicitly says do not block Phase 5-A on final polished art.
+- Asset/IP rules repeated in all four docs for redundancy against drift.
+
+### Tests Run
+- Not run — documentation-only update, no code changes.
+- `git diff --check` — to be run after all edits.
+
+---
+
+## 2026-05-12 — Phase 5 / Documentation Alignment (docs only, no code)
+
+### Goal
+Upgrade Phase 5 positioning from "pet animations / onboarding / packaging polish" to "Pet Persona System + Task Feedback + First-run Onboarding + Internal MVP Packaging". Ensure future Claude Code / OpenCode tasks cannot drift away from this positioning.
+
+### Files Changed
+- `PROJECT_MAP.md`: edit — updated current status, module maps (persona schemas/service/API planned), API surface, data flows (Persona System, Pet State & Task Feedback, Onboarding, Packaging Smoke), added section 7-A "Pet Persona System Design" with PetPersona/PetCopywritingPack/PetSkin conceptual contracts, Phase 5-A/B/C/D breakdown, anti-drift rules, IP/inspiration boundary, coding task prompt templates, update log entry. Updated "Not in MVP" list. Updated known limitations.
+- `ROADMAP.md`: edit — updated current phase to Phase 5, replaced old Phase 5 section with expanded breakdown (positioning upgrade, IP boundary, 5-A/B/C/D sub-phases with goals/scopes/do-nots/acceptance, anti-drift rules, coding task prompt templates, overall exit gate, forbidden work). Expanded Phase 6+ backlog with persona/animation items.
+- `PROJECT_BASELINE.md`: edit — replaced old Phase 5 section with new positioning (5-A/B/C/D sub-phases, anti-drift rules, IP/inspiration boundary). Updated section 6.6 "Pet System" to "Pet Persona System" with persona-driven design scope, phase 5 MVP requirements, and persona/research boundary rule.
+- `ARCHITECTURE.md`: edit — updated high-level architecture diagram with persona modules; updated features/ section with persona responsibilities; added section 9-A "Pet Persona System Boundary" with dependency direction, critical boundary rules (persona only affects presentation), pet state feedback rules, and persona config persistence design.
+- `CHANGELOG_AGENT.md`: this entry.
+
+### Design Decisions
+- **Phase 5 is not "add pet animations".** It is "Pet Persona System + user connection layer + onboarding/internal MVP polish". The goal is emotional coherence, not visual gimmicks.
+- **Persona contract first, visual polish second.** Phase 5-A defines schemas and layout before 5-B adds state feedback and 5-C adds onboarding.
+- **Persona must not cross into research.** Changing persona changes presentation only — never scientific claims, evidence rules, provider behavior, or reading logic.
+- **IP/inspiration boundary explicit.** The project may be inspired by cute internet penguin-like mascots but must not copy any existing IP character. Default assets must be original, placeholder, or permissively licensed.
+- **No marketplace, no skin editor, no complex animation runtime in Phase 5.** Live2D/Rive/Lottie are explicitly deferred until after the persona contract is stable.
+- **Two personas minimum.** Default cute gugu penguin + at least one professional/minimal persona for validation.
+- **Task feedback consistent across all pipelines.** Import/read/ask/archive all use the same state machine and copywriting pack.
+- **Coding task templates provided** for Phase 5-A through 5-D, each with allowed scope, forbidden scope, requirements, tests, and acceptance gates.
+
+### Tests Run
+- Not run — documentation-only update, no code changes.
+- `git diff --check` — to be run after all edits complete.
+
+### Remaining Risks
+- Documentation may drift if future coding tasks ignore the new Phase 5 positioning.
+- The persona contract is defined in documentation but not yet implemented — implementation may reveal gaps.
+- Default gugu penguin visual assets need to be created (currently emoji placeholder).
+- Professional/minimal persona copywriting needs to be written.
+
+### Next Step
+Phase 5-A coding: implement PetPersona/PetCopywritingPack/PetSkin schemas, persona config persistence, default persona, and layout stabilization. See ROADMAP.md Phase 5-A coding prompt template.
+
+---
+
 ## 2026-05-12 — Phase 4-C.1 / Archive Suggestion Hotfix
 
 ### Goal
