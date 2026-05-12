@@ -44,6 +44,14 @@ describe("ApiClient", () => {
     expect(typeof apiClient.getDocumentReport).toBe("function");
   });
 
+  it("should have ask document API method", () => {
+    expect(typeof apiClient.askDocument).toBe("function");
+  });
+
+  it("builds ask API URLs correctly", () => {
+    expect(apiUrl("/documents/abc123/ask")).toBe("/api/documents/abc123/ask");
+  });
+
   it("builds reading report API URLs correctly", () => {
     expect(apiUrl("/documents/abc123/read")).toBe("/api/documents/abc123/read");
     expect(apiUrl("/documents/abc123/report")).toBe("/api/documents/abc123/report");

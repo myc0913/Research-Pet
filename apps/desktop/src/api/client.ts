@@ -233,6 +233,42 @@ export interface ReadResponse {
   diagnostics: Record<string, unknown>;
 }
 
+// Ask This Paper types
+
+export interface AskRequest {
+  question: string;
+  provider_name: string;
+  model: string;
+  base_url: string;
+  api_key: string;
+  version_id?: string;
+  max_context_chunks?: number;
+  debug?: boolean;
+}
+
+export interface CitedChunk {
+  evidence_id: string;
+  chunk_id: string;
+  page_start: number;
+  page_end: number;
+  excerpt: string;
+}
+
+export type AnswerStatus = "answered" | "insufficient_evidence" | "failed";
+
+export interface AskResponse {
+  document_id: string;
+  version_id: string;
+  question: string;
+  answer: string;
+  answer_status: AnswerStatus;
+  evidence_refs: EvidenceRef[];
+  cited_chunks: CitedChunk[];
+  user_message: string;
+  pet_message: string;
+  diagnostics?: Record<string, unknown>;
+}
+
 class ApiClient {
   private async request<T>(path: string, options?: RequestInit): Promise<T> {
     const res = await fetch(apiUrl(path), options);
@@ -350,6 +386,22 @@ class ApiClient {
 
   async getSummary(documentId: string): Promise<QuickSummary> {
     return this.request<QuickSummary>(`/documents/${documentId}/summary`);
+  }
+
+  // Ask This Paper
+
+  async askDocument(
+    documentId: string,
+    req: AskRequest,
+  ): Promise<AskResponse> {
+    return this.request<AskResponse>(
+      `/documents/${documentId}/ask`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(req),
+      },
+    );
   }
 
   // Reading reports

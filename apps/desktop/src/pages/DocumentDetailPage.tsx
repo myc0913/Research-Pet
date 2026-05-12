@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { apiClient, type DocumentDetailResponse, type QuickSummary, type ProviderProfile } from "../api/client";
 import { getSecureKeyValue } from "../api/secureKeyStore";
 import { ReadingReport } from "../components/ReadingReport";
+import { AskThisPaperChat } from "../components/AskThisPaperChat";
 
 interface Props {
   documentId: string;
@@ -320,6 +321,16 @@ export function DocumentDetailPage({ documentId, onBack, onGoToSettings }: Props
       {/* Deep reading report section */}
       {doc.status === "parsed" && (
         <ReadingReport
+          documentId={documentId}
+          defaultProfile={defaultProfile}
+          hasKey={hasKey}
+          onGoToSettings={onGoToSettings}
+        />
+      )}
+
+      {/* Ask This Paper section */}
+      {doc.status === "parsed" && (
+        <AskThisPaperChat
           documentId={documentId}
           defaultProfile={defaultProfile}
           hasKey={hasKey}
