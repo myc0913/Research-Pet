@@ -14,6 +14,7 @@ interface Props {
   defaultProfile: ProviderProfile | null;
   hasKey: boolean;
   onGoToSettings: () => void;
+  onReportLoaded?: () => void;
 }
 
 type ReportUIStatus =
@@ -26,7 +27,7 @@ type ReportUIStatus =
   | "provider-missing"
   | "error";
 
-export function ReadingReport({ documentId, defaultProfile, hasKey, onGoToSettings }: Props) {
+export function ReadingReport({ documentId, defaultProfile, hasKey, onGoToSettings, onReportLoaded }: Props) {
   const [report, setReport] = useState<ResearchReadingReport | null>(null);
   const [uiStatus, setUiStatus] = useState<ReportUIStatus>("loading-existing");
   const [errorMessage, setErrorMessage] = useState("");
@@ -45,6 +46,7 @@ export function ReadingReport({ documentId, defaultProfile, hasKey, onGoToSettin
             : existing.status === "partial" ? "partial"
             : existing.status === "failed" ? "failed"
             : "ready");
+          onReportLoaded?.();
         }
       } catch (err) {
         if (!cancelled) {
@@ -90,6 +92,7 @@ export function ReadingReport({ documentId, defaultProfile, hasKey, onGoToSettin
         setReport(result.report);
         const s = result.report.status;
         setUiStatus(s === "ready" ? "ready" : s === "partial" ? "partial" : s === "failed" ? "failed" : "ready");
+        onReportLoaded?.();
       } else {
         setUiStatus("failed");
         const diag = result.diagnostics as Record<string, string> | null;

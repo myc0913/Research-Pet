@@ -3,6 +3,7 @@ import { apiClient, type DocumentDetailResponse, type Project, type QuickSummary
 import { getSecureKeyValue } from "../api/secureKeyStore";
 import { ReadingReport } from "../components/ReadingReport";
 import { AskThisPaperChat } from "../components/AskThisPaperChat";
+import { ArchiveSuggestion } from "../components/ArchiveSuggestion";
 
 type DetailBackTo =
   | { kind: "library" }
@@ -36,6 +37,9 @@ export function DocumentDetailPage({ documentId, backTo, onBack, onGoToSettings 
   const [selectedProjectId, setSelectedProjectId] = useState("");
   const [addToProjectState, setAddToProjectState] = useState<"idle" | "loading" | "success" | "duplicate" | "error">("idle");
   const [addToProjectMessage, setAddToProjectMessage] = useState("");
+
+  // Suggestion refresh key — bumped after quick/deep read success
+  const [suggestionRefreshKey, setSuggestionRefreshKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -154,6 +158,7 @@ export function DocumentDetailPage({ documentId, backTo, onBack, onGoToSettings 
       });
       setSummary(result.summary);
       setSummaryDiag(result.diagnostics);
+      setSuggestionRefreshKey(k => k + 1);
     } catch (err) {
       setSummaryError(err instanceof Error ? err.message : "总结生成失败");
     } finally {
@@ -323,6 +328,11 @@ export function DocumentDetailPage({ documentId, backTo, onBack, onGoToSettings 
         </div>
       </div>
 
+      {/* Archive suggestion */}
+      <div style={{ marginBottom: "1rem" }}>
+        <ArchiveSuggestion documentId={documentId} refreshKey={suggestionRefreshKey} />
+      </div>
+
       {/* Metadata */}
       <div style={{
         background: "rgba(255,255,255,0.05)",
@@ -473,6 +483,7 @@ export function DocumentDetailPage({ documentId, backTo, onBack, onGoToSettings 
           defaultProfile={defaultProfile}
           hasKey={hasKey}
           onGoToSettings={onGoToSettings}
+          onReportLoaded={() => setSuggestionRefreshKey(k => k + 1)}
         />
       )}
 

@@ -7,11 +7,11 @@
 
 | Field | Value |
 |---|---|
-| Current Phase | Phase 4-B.1 — UX polish complete; Phase 5 Pet Experience next |
-| Current Milestone | Phase 4-B.1: frontend UX polish (Add-to-Project clarity, layout restructure, navigation context); backend 128/128 pass; frontend 18/18 pass; TypeScript clean |
+| Current Phase | Phase 4-C.1 — Archive suggestion hotfix complete; Phase 5 Pet Experience next |
+| Current Milestone | Phase 4-C.1: robust signal extraction (chunk fallback, summary/report claims), diagnostics, no_signal differentiation, frontend refresh after quick/deep read; backend 150/150 pass; frontend 20/20 pass; TypeScript clean |
 | Last Updated | 2026-05-12 |
-| Last Task | Phase 4-B.1 UX polish: add-to-project card list, document detail layout restructure, project-to-document navigation context, project doc row polish |
-| Current Risk Level | Low: Phase 4 complete with UX polish; Phase 5 Pet Experience + Internal MVP next |
+| Last Task | Phase 4-C.1 hotfix: robust archive suggestion signal extraction, refresh after read, no_signal differentiation |
+| Current Risk Level | Low: Phase 4 complete; Phase 5 Pet Experience + Internal MVP next |
 
 ## 1. Product Boundary Snapshot
 
@@ -145,6 +145,9 @@ Update this section after scaffolding.
 | projects API | `apps/backend/research_pet/api/projects.py` | POST/GET projects, POST/DELETE document-project relations | business logic | done |
 | project list page | `apps/desktop/src/pages/ProjectListPage.tsx` | project list + create form | backend assumptions | done |
 | project detail page | `apps/desktop/src/pages/ProjectDetailPage.tsx` | project info + document list + remove | backend assumptions | done |
+| archive suggestion schema | `apps/backend/research_pet/schemas/archive_suggestion.py` | ArchiveSuggestionItem, ArchiveSuggestionResponse Pydantic contracts | runtime side effects | done |
+| archive suggestion service | `apps/backend/research_pet/services/archive_suggestion_service.py` | deterministic project suggestion scoring from local text signals | LLM calls, vector DB, external APIs | done |
+| archive suggestions API | `apps/backend/research_pet/api/archive_suggestions.py` | GET /api/documents/{id}/archive-suggestions | business logic, write operations | done |
 
 ## 4. Frontend Module Map
 
@@ -157,6 +160,7 @@ Update this section after scaffolding.
 | pages | `apps/desktop/src/pages/` | route-level UI orchestration (home, library, detail) | backend assumptions | done |
 | components | `apps/desktop/src/components/` | reusable UI | data persistence | done |
 | pet UI | `apps/desktop/src/features/pet/` | pet state/visual behavior | provider logic | done |
+| archive suggestion component | `apps/desktop/src/components/ArchiveSuggestion.tsx` | suggestion display with all states, accept/dismiss actions | backend writes before user confirm | done |
 | pages/provider | `apps/desktop/src/pages/ProviderSettingsPage.tsx` | provider config UI with test connection | backend assumptions | done |
 | pages/detail | `apps/desktop/src/pages/DocumentDetailPage.tsx` | + summarize button, inline config, result display | backend assumptions | done |
 | secure key store | `apps/desktop/src/api/secureKeyStore.ts` | Tauri keyring invoke wrapper with dev fallback | secret storage in localStorage | done |
@@ -204,6 +208,7 @@ Current API contract should match `docs/contracts/API_CONTRACT.md`.
 | GET | `/api/projects/{project_id}` | projects API | done | project detail with resolved document metadata |
 | POST | `/api/projects/{project_id}/documents` | projects API | done | add document to project (idempotent) |
 | DELETE | `/api/projects/{project_id}/documents/{document_id}` | projects API | done | remove document from project (does not delete document) |
+| GET | `/api/documents/{document_id}/archive-suggestions` | archive suggestions API | done | get 0–3 project suggestions based on local text signals (no writes) |
 
 ## 7. Data Flow Map
 
@@ -417,6 +422,31 @@ DocumentDetailPage (parsed doc)
 → Each visible claim shows ConfidenceBadge
 → Click "查看证据" → EvidenceDrawer with evidence_id, page, chunk_id, excerpt
 → DeveloperTracePanel collapsed by default (<details>)
+```
+
+### Archive Suggestion Flow (Phase 4-C)
+
+```text
+User opens document detail page
+→ ArchiveSuggestion component mounts
+→ GET /api/documents/{id}/archive-suggestions
+→ ArchiveSuggestionService:
+  → validates document exists
+  → lists all projects
+  → gathers document signals (title, filename, summary, report)
+  → for each project: scores keyword overlap + substring match
+  → marks already_added if document_id in project.document_ids
+  → caps results to top 3 by score
+  → returns ArchiveSuggestionResponse with status + suggestions
+→ Frontend renders suggestions with project name, reason, confidence badge
+→ User explicitly clicks "加入这个项目":
+  → calls existing POST /api/projects/{pid}/documents {document_id}
+  → success → green "已加入" state
+  → duplicate → handled by existing idempotent logic
+→ User clicks "忽略" → suggestion hidden locally (no backend write)
+→ No projects → friendly "还没有项目" message
+→ No signal → "咕咕暂时没有足够线索" message
+→ Already archived → "已在相关项目中" message
 ```
 
 ### Future Reading Flow
@@ -962,6 +992,18 @@ Preferred future direction:
 - **Project doc rows**: Explicit green "查看" button per document; deleted docs hide "查看".
 - **No backend changes**: Pure frontend UX polish.
 
+- **Phase 4-C Lightweight Archive Suggestion (2026-05-12): Implemented; hotfixed 2026-05-12 (Phase 4-C.1).**
+- **Archive suggestion API**: GET /api/documents/{id}/archive-suggestions returns 0–3 project suggestions based on deterministic local text scoring (keyword overlap + substring matching). No LLM, no vector DB, no external APIs.
+- **Signal sources (Phase 4-C.1)**: Document title, filename, quick summary (all fields including key_contributions, limitations), reading report (pet_summary, one_sentence_contribution, research_problem, method_overview, claim text from key_contributions/experiments/limitations), chunk text fallback (first 5 chunks, 800 chars each).
+- **Diagnostics (Phase 4-C.1)**: Response includes `diagnostics.signal_sources` (per-source token counts), `diagnostics.sources_used`, `diagnostics.total_tokens`, `diagnostics.project_count`, `diagnostics.projects_with_score`. Response also includes `no_signal_reason` ("document_has_no_signals" / "no_overlap").
+- **Confidence**: high (score ≥ 0.5), medium (≥ 0.2), low (> 0). Reasons are modest and explainable.
+- **Already-added detection**: Documents already in a project are marked `already_added: true`.
+- **Suggestion endpoint does NOT write**: Only GET. User must explicitly click "加入这个项目".
+- **Frontend (Phase 4-C.1)**: ArchiveSuggestion accepts `refreshKey` prop; DocumentDetailPage bumps refresh key after quick read success + deep read report loaded. No stale suggestions after read.
+- **no_signal UI**: Differentiates "document has no signals" (suggests generating summary) vs "no overlap despite rich signals" (suggests manual archive).
+- **Dismiss**: Client-side only — sets local hidden state, no backend write.
+- **No automatic archive**: Every project-document relation requires explicit user accept.
+
 ### Phase 4-B Guardrails
 
 Phase 4-B scope is strictly:
@@ -1024,3 +1066,5 @@ Phase 4-B must **not**:
 | 2026-05-12 | Phase 4-A Ask This Paper | Backend: schema (ask_this_paper.py), service (ask_this_paper_service.py), API router (api/ask.py), registered in main.py. Frontend: TypeScript types + askDocument method in client.ts, AskThisPaperChat component with question input, answer/evidence/insufficient/error states, integrated into DocumentDetailPage. Tests: 18 new backend tests, 2 new frontend test cases. All tests pass (backend 110/110, frontend 16/16, tsc clean). | Lexical retrieval only (keyword overlap); no vector DB; single-document boundary enforced; evidence validation removes bogus IDs; insufficient_evidence downgrade for unanswerable questions. | Lexical retrieval may miss semantically relevant chunks; LLM prompt not broadly tuned; no streaming for answer generation; no chat history/multi-turn conversation. |
 | 2026-05-12 | Phase 4-B Project Library | Backend: schema (project.py), repository (project_repo.py), service (project_service.py), API router (api/projects.py with 5 endpoints), registered in main.py. Frontend: TypeScript types + 5 project API methods in client.ts, ProjectListPage (list + create), ProjectDetailPage (info + documents + remove), "Add to Project" section in DocumentDetailPage, HomePetPage project button, App.tsx routing. Tests: 18 new backend tests, 2 new frontend test cases. All tests pass (backend 128/128, frontend 18/18, tsc clean). | JSON persistence for projects (same pattern as documents); idempotent document-project add; document removal from project does NOT delete document; deleted documents shown as "文档已删除" in project view. | No archive suggestion; no project-level Q&A; no project descriptions beyond plain text. |
 | 2026-05-12 | Phase 4-B.1 UX Polish | Frontend-only UX polish: replaced select with project card list in Add-to-Project (clearer selection, icon-based state messages); restructured DocumentDetailPage layout (action area near top, Ask This Paper near report); added navigation context (back label changes based on library vs project origin, project badge); project doc rows now have explicit "查看" button. No backend changes. Tests: backend 128/128 pass (untouched), frontend 18/18 pass, tsc clean. | Navigation context lost on page refresh (falls back to library). DocumentDetailPage ~425 lines within threshold. | Project card list may be less convenient with 20+ projects. |
+| 2026-05-12 | Phase 4-C Lightweight Archive Suggestion | Backend: schema (archive_suggestion.py), service (archive_suggestion_service.py) with deterministic keyword overlap + substring matching scoring, API endpoint (GET /api/documents/{id}/archive-suggestions), registered in main.py. Frontend: types + getArchiveSuggestions in client.ts, ArchiveSuggestion component with all states (loading/no_projects/no_signal/already_archived/suggested/error/failed), accept/dismiss actions, integrated into DocumentDetailPage. Tests: 14 new backend tests, 2 new frontend test cases. All tests pass (backend 142/142, frontend 20/20, tsc clean). | Scoring is heuristic keyword overlap — may be weak for vague projects/documents; suggestions not persisted; dismiss is client-side only. | No automatic archive; no project-level Q&A/RAG; no Ask v2; no token optimization; no Skill/MCP/scheduler/knowledge graph. |
+| 2026-05-12 | Phase 4-C.1 Hotfix | Backend: added chunk text fallback (first 5 chunks) as signal source, expanded summary/report signal extraction (key_contributions, limitations, claim text), diagnostics field (signal_sources, token counts, sources_used, project_count), no_signal_reason differentiation (document_has_no_signals vs no_overlap), fixed misleading messages. Frontend: ArchiveSuggestion accepts refreshKey prop, DocumentDetailPage bumps refresh key after quick read success + deep report loaded via new ReadingReport onReportLoaded callback. Tests: 8 new test cases (summary/report signal extraction, chunk fallback, no_signal differentiation, diagnostics). All tests pass (backend 150/150, frontend 20/20, tsc clean). | Heuristic matching remains non-semantic; DeepSeek provider JSON/quick-read runtime crash recorded as separate risk not fixed here. |

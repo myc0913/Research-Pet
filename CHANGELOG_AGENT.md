@@ -2,6 +2,188 @@
 
 > This file is a compressed memory log for Claude Code work. Update it after every task. Keep entries concise and factual.
 
+## 2026-05-12 — Phase 4-C.1 / Archive Suggestion Hotfix
+
+### Goal
+Fix archive suggestion compatibility with real newly imported/read documents. The suggestion component showed stale "no signal" after quick/deep read because (a) it didn't refetch after read success, and (b) signal extraction was too narrow (didn't read chunk text, limited summary/report fields).
+
+### Root Cause
+1. **Frontend didn't refresh**: `ArchiveSuggestion` used `useEffect([documentId])` only — it never refetched after quick/deep read completed (documentId unchanged). User saw the stale initial state.
+2. **Backend signal extraction too narrow**: Only read `one_sentence_summary`, `research_problem`, `method_overview` from summary, and `pet_summary`, `one_sentence_contribution`, `research_problem` from report. Missed `key_contributions`, `limitations` (summary), `method_overview`, claim text (report), and had no chunk text fallback.
+3. **Misleading no_signal message**: Told user "试试给文档生成摘要后再来看看？" even when a summary and report already existed but tokens didn't overlap with projects.
+
+### Files Changed
+- `apps/backend/research_pet/schemas/archive_suggestion.py`: edit — added `no_signal_reason` and `diagnostics` fields to response.
+- `apps/backend/research_pet/services/archive_suggestion_service.py`: edit — expanded signal extraction (summary key_contributions/limitations, report method_overview/claim text, chunk text fallback from first 5 chunks); added diagnostics tracking (signal_sources with token counts, sources_used, project_count, projects_with_score); differentiated no_signal_reason (document_has_no_signals vs no_overlap); fixed misleading user messages.
+- `apps/backend/tests/test_archive_suggestions.py`: edit — added 8 test cases (summary signal extraction with diagnostics, report signal extraction, chunk fallback, no_signal with no_overlap when report exists, no_signal document_has_no_signals, diagnostics field presence/structure).
+- `apps/desktop/src/api/client.ts`: edit — added `no_signal_reason` and `diagnostics` fields to ArchiveSuggestionResponse type.
+- `apps/desktop/src/components/ArchiveSuggestion.tsx`: edit — added `refreshKey` prop to trigger refetch; reset dismissed/added on refetch; improved no_signal UI to differentiate doc_without_signals vs no_overlap cases.
+- `apps/desktop/src/components/ReadingReport.tsx`: edit — added `onReportLoaded` callback prop; called when existing report loads and when new report generation succeeds.
+- `apps/desktop/src/pages/DocumentDetailPage.tsx`: edit — added `suggestionRefreshKey` state; bumped after quick read success (handleSummarize) and deep read report loaded (onReportLoaded); passed refreshKey to ArchiveSuggestion.
+- `PROJECT_MAP.md`: Phase 4-C.1 status, module updates, signal extraction details, update log.
+- `CHANGELOG_AGENT.md`: this entry.
+
+### Design Decisions
+- **Chunk text fallback**: First 5 chunks sampled (max 800 chars each, up to ~2400 chars total) as a lightweight signal source. Conservative — used only when title/filename alone is insufficient.
+- **Expanded summary extraction**: Now also reads `key_contributions` and `limitations` list items from QuickSummary.
+- **Expanded report extraction**: Now also reads `method_overview` and user-visible claim text from `key_contributions`, `experiments_and_results`, `limitations` sections.
+- **Diagnostics**: Compact `diagnostics` dict with per-source token counts, sources_used list, total_tokens, project_count, projects_with_score. Hidden from normal UI, useful for tests/debug.
+- **no_signal_reason**: Two values — `document_has_no_signals` (no title/summary/report/chunks at all) and `no_overlap` (signals exist but nothing matches). User messages differ: first suggests generating summary, second suggests manual archive.
+- **Refresh key pattern**: Simple incrementing integer; ArchiveSuggestion resets dismissed/added state on refetch so fresh suggestions appear after read.
+- **onReportLoaded callback**: Minimal hook — signals parent that a report was loaded/generated. No data passed, just a notification.
+
+### Tests Run
+- Backend: `python -m pytest tests/ -q` → 150 passed (128 existing + 22 archive suggestion) in 7.37s.
+- Frontend: `npx vitest --run` → 20 passed (unchanged — no new frontend test cases in this hotfix) in 862ms.
+- TypeScript: `npx tsc --noEmit` → clean.
+
+### Not Run / Failed
+- Manual smoke: not run (requires GUI + backend startup + real LLM provider). Manual acceptance steps documented below.
+- Tauri cargo check: not run (blocked by sandbox — no Rust changes).
+
+### Manual Acceptance Steps
+1. Create a project "RL Sailing".
+2. Import a new relevant document.
+3. Open document before reading — suggestion may be low/no_signal. Message should be accurate.
+4. Run quick read — confirm ArchiveSuggestion refreshes automatically. Confirm "RL Sailing" appears if title/summary overlaps.
+5. Run deep read if provider works — confirm ArchiveSuggestion refreshes and uses report fields.
+6. Accept suggestion → confirm document added to project.
+7. Reopen document → confirm already-added state.
+8. Confirm old documents still get suggestions.
+9. Confirm Ask This Paper still works.
+10. Confirm no automatic archive, no project-level Q&A/RAG, no Ask v2.
+
+### Remaining Risks
+- **DeepSeek provider**: Separate issue — quick read may cause "beforeDevCommand terminated with a non-zero status code" crash; deep read may return JSON formatting problems. NOT fixed in this hotfix. Recorded as provider robustness risk.
+- Heuristic matching remains non-semantic — synonym mismatch may miss relevant suggestions.
+- Suggestions not persisted (computed on demand).
+- Dismiss is client-side only (lost on page refresh).
+
+### Next Step
+Phase 5: Pet Experience and Internal MVP.
+
+---
+
+## 2026-05-12 — Phase 4-C / Lightweight Archive Suggestion
+
+### Goal
+Implement a minimal, safe, user-confirmed archive suggestion loop. The app suggests which existing project(s) the current paper may belong to based on lightweight local metadata/text signals, and lets the user explicitly accept or ignore the suggestion.
+
+### Files Changed
+- `apps/backend/research_pet/schemas/archive_suggestion.py`: new — ArchiveSuggestionItem, ArchiveSuggestionResponse Pydantic models (30 lines).
+- `apps/backend/research_pet/services/archive_suggestion_service.py`: new — deterministic keyword overlap + substring matching scoring, document signal gathering (title, filename, summary, report), project signal gathering (name, description, existing doc titles), top-3 cap, already-added marking (230 lines).
+- `apps/backend/research_pet/api/archive_suggestions.py`: new — GET /api/documents/{id}/archive-suggestions endpoint, maps internal status to HTTP codes (47 lines).
+- `apps/backend/research_pet/main.py`: edit — registered archive_suggestions router.
+- `apps/backend/tests/test_archive_suggestions.py`: new — 14 tests covering no_projects, title matching, summary matching, no_signal, already_added marking, no duplicate creation, no side effects, top-3 cap, invalid document, existing project behavior unchanged (227 lines).
+- `apps/desktop/src/api/client.ts`: edit — added ArchiveSuggestionItem, ArchiveSuggestionResponse types + getArchiveSuggestions method.
+- `apps/desktop/src/api/client.test.ts`: edit — added 2 tests for getArchiveSuggestions method + URL construction (total 17 client tests).
+- `apps/desktop/src/components/ArchiveSuggestion.tsx`: new — suggestion display component with loading/no_projects/no_signal/already_archived/suggested/error/failed states, confidence badges, accept/dismiss actions, client-side dismiss (185 lines).
+- `apps/desktop/src/pages/DocumentDetailPage.tsx`: edit — import + integrate ArchiveSuggestion component between action area and metadata.
+- `PROJECT_MAP.md`: Phase 4-C completed scope, module maps, API surface, data flow, known limitations, update log.
+- `CHANGELOG_AGENT.md`: this entry.
+
+### Design Decisions
+- **Deterministic scoring**: Keyword overlap (Jaccard-like) + substring matching bonus. No LLM, no embeddings, no vector DB, no external APIs. Simple, explainable, testable.
+- **Document signals**: Title, filename, quick summary (one_sentence_summary, research_problem, method_overview), reading report (pet_summary, one_sentence_contribution, research_problem). Falls back to filename if title is missing.
+- **Project signals**: Name, description, existing document titles in the project.
+- **Scoring formula**: `score = token_overlap(doc_signal, proj_signal) + substring_bonus(0.3)`. Capped at 1.0. Top 3 by score.
+- **Confidence thresholds**: high (≥ 0.5), medium (≥ 0.2), low (> 0).
+- **Already-added**: Marked `already_added: true` if document_id in project.document_ids. All-already-archived returns status "already_archived".
+- **No writes from suggestion endpoint**: GET only. Frontend calls existing POST /api/projects/{pid}/documents when user clicks accept.
+- **Client-side dismiss**: "忽略" button hides suggestion locally via React state. No backend state written.
+- **Modest reasons**: Non-authoritative wording like "文档标题与项目名称之间有一定的相似度". Confidence badges use Chinese labels: 较匹配/可能匹配/弱关联.
+
+### API Contract
+```
+GET /api/documents/{document_id}/archive-suggestions
+
+Response 200:
+{
+  document_id: string,
+  suggestions: [
+    {
+      project_id: string,
+      project_name: string,
+      reason: string,
+      confidence: "high" | "medium" | "low",
+      score: float,
+      already_added: boolean,
+      matched_signals: string[]
+    }
+  ],
+  suggestion_count: int (0–3),
+  status: "suggested" | "no_projects" | "no_signal" | "already_archived" | "failed",
+  user_message: string
+}
+
+Response 404: { detail: string } — document not found
+Response 500: { detail: string } — internal error
+```
+
+### Frontend UI States
+- **Loading**: "咕咕正在看看有没有合适的项目..."
+- **No projects**: "还没有项目可以推荐。先去创建一个项目吧！"
+- **No signal**: "咕咕暂时没有足够线索推荐项目。"
+- **Already archived**: Green-bordered "这篇论文已经在相关项目中了。"
+- **Suggested**: List of project cards with name, reason, confidence badge, "加入这个项目" and "忽略" buttons.
+- **Accepted**: Green "已加入" badge, button hidden.
+- **Dismissed**: Card hidden (local state only).
+- **Error**: Silent fallback — "归档建议暂时不可用。"
+
+### Tests Run
+- Backend: `python -m pytest tests/ -q` → 142 passed (128 existing + 14 new) in 7.54s.
+- Frontend: `npx vitest --run` → 20 passed (18 existing + 2 new) in 853ms.
+- TypeScript: `npx tsc --noEmit` → clean.
+
+### Not Run / Failed
+- Manual smoke: not run (requires GUI + backend startup). Manual acceptance steps documented below.
+- Tauri cargo check: not run (blocked by sandbox — no Rust changes).
+
+### Manual Acceptance Steps
+1. Start backend and frontend.
+2. Create at least two projects: "RL Sailing" and "RAG Evaluation".
+3. Open a parsed/read document about reinforcement learning sailing/control.
+4. Confirm "咕咕建议归档" appears near the Add-to-Project area.
+5. Confirm it recommends "RL Sailing" with a cautious reason.
+6. Click "加入这个项目".
+7. Confirm the document is added to the project.
+8. Open the project page and confirm the document appears.
+9. Go back to the document.
+10. Confirm the suggestion no longer encourages duplicate add, or shows already-added state.
+11. Open a document with weak/no matching signal.
+12. Confirm the UI does not force a confident recommendation.
+13. Delete or use a clean state with no projects.
+14. Confirm no_projects state is friendly.
+15. Confirm dismiss/ignore does not add the document.
+16. Confirm existing manual Add-to-Project still works.
+17. Confirm Ask This Paper still works.
+18. Confirm no project-level Q&A/RAG, Ask v2, Skill, MCP, knowledge graph, scheduler, or automatic archive was added.
+
+### Known Risks
+- Scoring is heuristic keyword overlap — may be weak for vague projects/documents with non-overlapping vocabulary.
+- Suggestions are not persisted (computed on demand).
+- Dismiss is client-side only — lost on page refresh.
+- No semantic understanding — synonym mismatch may miss relevant suggestions.
+- DocumentDetailPage is now ~440 lines — still within 500-line threshold but approaching it.
+
+### Explicit Non-Goals Not Implemented
+- No automatic archive (every relation requires explicit user accept).
+- No suggestion persistence.
+- No project-level Q&A, project-level RAG, or global library search.
+- No Ask v2, Research Reasoning Mode, or question classification.
+- No token optimization, max_chunk/max_token controls, context budgeting.
+- No MCP, Skill, Agent scheduler, workflow engine, or knowledge graph.
+- No vector DB, embeddings, ChromaDB, or semantic search.
+- No LLM calls for suggestion generation.
+- No external metadata APIs.
+- No recommendation feedback/training system.
+- No modification of Ask This Paper, PDF import, parsing, provider config, reading report, or evidence validation logic.
+
+### Next Step
+Phase 5: Pet Experience and Internal MVP — basic pet animations/states, onboarding flow, reading progress state expression, friendly error system, feedback entry, Windows installer smoke.
+
+---
+
 ## 2026-05-12 — Phase 4-A / Ask This Paper Minimal Loop
 
 ### Goal

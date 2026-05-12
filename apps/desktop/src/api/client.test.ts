@@ -84,4 +84,12 @@ describe("ApiClient", () => {
     expect(apiUrl("/projects/abc123/documents")).toBe("/api/projects/abc123/documents");
     expect(apiUrl("/projects/abc123/documents/doc456")).toBe("/api/projects/abc123/documents/doc456");
   });
+
+  it("should have archive suggestion API method", () => {
+    expect(typeof apiClient.getArchiveSuggestions).toBe("function");
+  });
+
+  it("builds archive suggestion API URLs correctly", () => {
+    expect(apiUrl("/documents/abc123/archive-suggestions")).toBe("/api/documents/abc123/archive-suggestions");
+  });
 });

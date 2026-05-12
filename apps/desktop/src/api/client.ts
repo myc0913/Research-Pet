@@ -324,6 +324,30 @@ export interface RemoveDocumentFromProjectResponse {
   removed: boolean;
 }
 
+// Archive suggestion types
+
+export interface ArchiveSuggestionItem {
+  project_id: string;
+  project_name: string;
+  reason: string;
+  confidence: "high" | "medium" | "low";
+  score: number;
+  already_added: boolean;
+  matched_signals: string[];
+}
+
+export type SuggestionStatus = "suggested" | "no_projects" | "no_signal" | "already_archived" | "failed";
+
+export interface ArchiveSuggestionResponse {
+  document_id: string;
+  suggestions: ArchiveSuggestionItem[];
+  suggestion_count: number;
+  status: SuggestionStatus;
+  user_message: string;
+  no_signal_reason?: string;
+  diagnostics?: Record<string, unknown>;
+}
+
 class ApiClient {
   private async request<T>(path: string, options?: RequestInit): Promise<T> {
     const res = await fetch(apiUrl(path), options);
@@ -498,6 +522,14 @@ class ApiClient {
     return this.request<RemoveDocumentFromProjectResponse>(
       `/projects/${projectId}/documents/${documentId}`,
       { method: "DELETE" },
+    );
+  }
+
+  // Archive suggestions
+
+  async getArchiveSuggestions(documentId: string): Promise<ArchiveSuggestionResponse> {
+    return this.request<ArchiveSuggestionResponse>(
+      `/documents/${documentId}/archive-suggestions`,
     );
   }
 
