@@ -2,6 +2,258 @@
 
 > This file is a compressed memory log for Claude Code work. Update it after every task. Keep entries concise and factual.
 
+## 2026-05-12 — Phase 3 Closeout Review and Acceptance
+
+### Goal
+Complete Phase 3 closeout: verify all deliverables, run tests, confirm manual acceptance, check git hygiene, update docs, commit, and create Phase 4 branch.
+
+### Phase 3 Completion Verdict: PASS / ACCEPTED
+
+All three sub-phases delivered:
+- **Phase 3-A**: Evidence schemas (ClaimType, ConfidenceLabel, EvidenceRef, Claim, ContextPack), context pack builder service, evidence validator, evidence API endpoints (backend 74/74).
+- **Phase 3-B**: Reading report schemas (ReportClaim, ImportantTerm, ResearchReadingReport), reading report service with full LLM pipeline (context pack → LLM → JSON parse → evidence bind → validate → report artifact), report API endpoints (backend 92/92).
+- **Phase 3-C**: ReadingReport frontend component (PetNarrationCard, QuickInsightCards, FullReportAccordion, ConfidenceBadge, EvidenceDrawer, DeveloperTracePanel), API client types, backend provider-empty validation (400 `provider_config_missing`), frontend provider guards (frontend 14/14).
+
+### Scope Verification — No Out-of-Scope Items Found
+- No Ask This Paper implementation (only Phase 3-D placeholder in roadmap).
+- No Project Library implementation.
+- No Knowledge Graph.
+- No Skill / Skill Delta / scheduler.
+- No Related Work generator.
+- No LangGraph / Celery / MCP / cloud services / complex workflow engine.
+- No raw provider diagnostics exposed in main UI.
+- No API keys committed.
+
+### Tests Run
+- Backend: `python -m pytest tests/ -q -p no:cacheprovider` → 92 passed in 5.40s.
+- Frontend: `npx vitest --run` → 14 passed (11 client + 3 pet state).
+- TypeScript: `npx tsc --noEmit` → clean.
+- Git hygiene: `git diff --check` → clean (no whitespace errors).
+- Secret check: `git diff | grep api_key` → only documentation and field name references, no real keys.
+
+### Manual Acceptance Recorded
+- Multiple papers tested with real LLM provider under correct config.
+- Report content complete: pet narration, key contributions, experiments, limitations, open questions.
+- Evidence excerpt interaction worked (expand/collapse per claim).
+- Confidence labels visible (verified/ai_generated/external/uncertain).
+- Developer diagnostics hidden by default (`<details>` collapsed).
+- Quick summary flow still functional (no regression).
+
+### Known Risk — Empty Provider Fields: FIXED
+- Previously: empty provider/model/api_key caused 500 Internal Server Error.
+- Fixed in Phase 3-C: backend validates fields and returns 400 `provider_config_missing` before LLM call.
+- Frontend guards check for profile + API key before allowing POST /read.
+- No dedicated unit test for this guard clause — minor test gap, non-blocking.
+
+### Files Changed (docs only in this closeout)
+- `ROADMAP.md`: Phase 3 exit gate marked PASSED; current phase set to Phase 4.
+- `PROJECT_MAP.md`: Phase 3 accepted, manual acceptance recorded, closeout log entry.
+- `CHANGELOG_AGENT.md`: this entry.
+
+### Remaining Risks (Non-Blocking)
+- ReadingReport.tsx ~530 lines — over 500-line threshold; sub-component extraction candidate.
+- reading_report_service.py 518 lines — over 500-line threshold; prompt/evidence extraction candidate.
+- No component-level React rendering tests (vitest works but JSX test transform requires esbuild).
+- LLM prompt not broadly tuned across paper types.
+- No dedicated test for empty-provider validation guard.
+
+### Next Step
+Phase 4: Ask This Paper and Basic Project Archive only — no global RAG, no complex agents, no knowledge graph.
+
+---
+
+## 2026-05-12 — Phase 3-C: PaperReadingResultPage Frontend Display
+
+### Goal
+Build the frontend report display for the Phase 3-B deep reading report, integrated into DocumentDetailPage, with full state handling, evidence inspection, confidence badges, and provider-config guards.
+
+### Files Changed
+- `apps/desktop/src/api/client.ts`: edit — added TypeScript types (ResearchReadingReport, ReportClaim, EvidenceRef, etc.) + API methods (readDocument, getDocumentReport)
+- `apps/desktop/src/components/ReadingReport.tsx`: new — report display component (~530 lines) with PetNarrationCard, QuickInsightCards, FullReportAccordion, ClaimItem, ConfidenceBadge, EvidenceDrawer, DeveloperTracePanel, all state handling
+- `apps/desktop/src/pages/DocumentDetailPage.tsx`: edit — import + integrate ReadingReport component below summary section
+- `apps/desktop/src/api/client.test.ts`: edit — expanded to 11 tests (added reading report method checks)
+- `apps/backend/research_pet/services/reading_report_service.py`: edit — added provider config validation (rejects empty provider/model/api_key with 400)
+- `PROJECT_MAP.md`: Phase 3-C status, modules, UI data flow, known risks, update log
+- `ROADMAP.md`: Phase 3-C implemented, Phase 3-D next
+- `CHANGELOG_AGENT.md`: this entry
+
+### Design Decisions
+- **Integrated into DocumentDetailPage**: ReadingReport is a component below the existing summary section — avoids new routes and keeps the existing navigation model.
+- **API client types mirror backend Pydantic schemas**: permissive TypeScript interfaces handle partial reports.
+- **Provider guard**: Frontend checks for defaultProfile + hasKey before POST /read. Backend validates non-empty provider/model/api_key and returns 400 `provider_config_missing`.
+- **Confidence badges**: Five labels (verified/ai_generated/external/uncertain/invalid) with distinct colors and Chinese labels.
+- **Evidence inspection**: Click "查看证据" on any claim to expand an EvidenceDrawer showing evidence_id, page, chunk_id, excerpt.
+- **user_visible=false claims**: Filtered from default sections with a hidden-count note.
+- **DeveloperTracePanel**: HTML `<details>` element, collapsed by default.
+
+### UI Flow Implemented
+```
+DocumentDetailPage
+→ ReadingReport mounts
+  → GET /report → 200: display | 404: show generate prompt
+  → User clicks "让咕咕深度阅读"
+    → Checks profile + secure key (frontend guard)
+    → POST /read → loading spinner → display report
+  → States: loading-existing | no-report | generating | ready | partial | failed | error | provider-missing
+  → Sections: PetNarrationCard → QuickInsightCards → FullReportAccordion → EvidenceDrawer → DeveloperTracePanel
+```
+
+### Provider Error Handling
+- Backend: validates provider_name, model, api_key are non-empty → 400 `provider_config_missing`
+- Frontend: checks `defaultProfile` and `hasKey` before allowing /read
+- Error display: friendly messages with "前往配置 AI 服务" / "检查 AI 服务配置" buttons
+- Recorded known risk: empty provider fields previously caused 500 Internal Server Error before Phase 3-C hardening
+
+### Tests Run
+- Backend: `python -m pytest tests/ -q -p no:cacheprovider` → 92 passed
+- Frontend: `npx vitest --run` → 14 passed (11 client + 3 pet state)
+- TypeScript: `npx tsc --noEmit` → clean
+
+### Not Run / Failed
+- Tauri cargo check: blocked by sandbox access denied (no Rust changes)
+- Manual deep reading smoke with real LLM: pending (Phase 3-D)
+
+### Known Risks
+- ReadingReport.tsx is ~530 lines — inline styles contribute to length; could extract sub-components in a future cleanup.
+- Manual provider-empty 500 risk recorded: Phase 3-C added guards but real-world edge cases may remain.
+- No component-level React rendering tests (vitest can run but sandbox limitations prevented esbuild transform for JSX test files — confirmed by prior runs).
+
+### Next Step
+Phase 3-D: Frontend/manual acceptance and developer trace hardening — run deep reading with real LLM on 3+ papers, verify full UI flow, harden diagnostics.
+
+## 2026-05-11 — Phase 3-B: Deep Reading Report LLM Pipeline
+
+### Goal
+Implement the backend LLM pipeline: context pack → structured prompt → LLM → JSON parse → evidence binding → evidence validation → ResearchReadingReport artifact → persistence → API retrieval.
+
+### Files Changed
+- `apps/backend/research_pet/schemas/reading_report.py`: new — ReportClaim, ImportantTerm, ResearchReadingReport (78 lines)
+- `apps/backend/research_pet/services/reading_report_service.py`: new — LLMReportDraft, ReadRequest/Response, READING_SYSTEM_PROMPT, generate_reading_report() pipeline (518 lines)
+- `apps/backend/research_pet/api/reports.py`: new — POST /{id}/read, GET /{id}/report (47 lines)
+- `apps/backend/research_pet/repositories/document_repo.py`: edit — added save_report/get_report
+- `apps/backend/research_pet/main.py`: edit — register reports router
+- `apps/backend/tests/test_reading_report.py`: new — 18 tests (596 lines)
+- `PROJECT_MAP.md`: Phase 3-B status, modules, APIs, data flows, update log
+- `ROADMAP.md`: Phase 3-B implemented, Phase 3-C next
+- `CHANGELOG_AGENT.md`: this entry
+
+### Design Decisions
+- **Intermediate LLM schema**: LLMReportDraft has permissive defaults (all fields optional) so the LLM can produce partial output; the pipeline then validates, binds, and assembles the final report.
+- **Evidence binding flow**: LLM cites evidence_ids as strings → resolved against context pack evidence_map → EvidenceRef objects created → Claim validated. Unknown IDs logged in diagnostics and claims downgraded.
+- **Report status logic**: "ready" if claims exist with valid evidence; "partial" if unknown IDs, insufficient context, or hidden claims; "failed" only if no content at all (empty pet_summary + empty claims).
+- **Pipeline structure follows summarize_service.py pattern**: same request/response shapes, same LLM client, same error classification.
+- **Pet narration**: LLM generates pet_summary as a separate field from the methodology sections.
+
+### Deep Reading Pipeline Flow
+```
+Parsed PDF chunks
+→ ContextPack (Phase 3-A)
+→ READING_SYSTEM_PROMPT + context pack text with evidence_ids
+→ LLM chat_completion (existing provider infrastructure)
+→ JSON parse + code fence stripping
+→ LLMReportDraft Pydantic validation
+→ Evidence binding (evidence_map lookup, unknown ID detection)
+→ evidence_validator.validate_claim() on each claim
+→ ResearchReadingReport assembly with confidence_overview
+→ DocumentRepository.save_report()
+→ ReadResponse with report + diagnostics
+```
+
+### Evidence Binding / Validation Behavior
+- Known evidence_ids → EvidenceRef objects created from context pack entries
+- Unknown evidence_ids → claim downgraded (direct_fact → model_inference), confidence → uncertain
+- direct_fact without local evidence → validation_status=invalid, user_visible=False
+- model_inference → always weak, never verified
+- Claims citing no evidence → weak/invalid as appropriate
+- Diagnostics record: unknown_evidence_ids, binding_issues, validation_issues
+
+### APIs Added
+- POST /api/documents/{document_id}/read — generate deep reading report
+- GET /api/documents/{document_id}/report — retrieve latest report
+
+### Tests Run
+- Command: `python -m pytest tests/ -q -p no:cacheprovider`
+  Result: 92 passed (18 new + 74 existing) in 4.44s
+  Notes: All Phase 1/2/3-A tests still pass.
+
+### Not Run / Failed
+- Frontend Vitest: blocked by esbuild spawn EPERM in sandbox (no frontend changes)
+- Tauri cargo check: blocked by access denied in sandbox (no Rust changes)
+
+### Known Risks
+- `services/reading_report_service.py` is 518 lines — over the 500-line threshold. The prompt (~100 lines) and evidence binding logic (~100 lines) are candidates for extraction into separate modules in a future cleanup.
+- LLM prompt has not been tuned against real papers; may need iteration once Phase 3-C manual smoke is performed.
+- No frontend UI for reading reports yet.
+
+### Next Step
+Phase 3-C: PaperReadingResultPage frontend — build the report display UI with pet narration, claim sections, confidence labels, evidence excerpt interaction, and hidden developer trace panel.
+
+## 2026-05-11 — Phase 3-A: Evidence Contract + Context Pack Backend Foundation
+
+### Goal
+Implement the minimal backend foundation for Evidence Layer and Context Pack Builder: schemas for claims/evidence, context pack construction from chunks, evidence validation rules, and API endpoints.
+
+### Files Changed
+- `apps/backend/research_pet/schemas/evidence.py`: new — ClaimType, ConfidenceLabel, EvidenceRef, Claim, ContextPack, ContextPackEntry, ResearchReadingReport
+- `apps/backend/research_pet/services/context_pack_service.py`: new — build_context_pack() with stable evidence_id derivation
+- `apps/backend/research_pet/services/evidence_validator.py`: new — validate_claim() with per-claim-type rules, filter_user_visible()
+- `apps/backend/research_pet/api/evidence.py`: new — GET /{id}/context-pack, GET /{id}/evidence
+- `apps/backend/research_pet/main.py`: register evidence router
+- `apps/backend/tests/test_evidence_layer.py`: new — 21 tests
+- `PROJECT_MAP.md`: Phase 3-A status, module map, API surface, data flows, update log
+- `ROADMAP.md`: Phase 3-A status recorded
+- `CHANGELOG_AGENT.md`: this entry
+
+### Design Decisions
+- Evidence IDs are deterministic: sha256(doc_id:ver_id:chunk_id)[:12] — same chunk always produces same evidence_id across rebuilds.
+- Context packs are built on-the-fly from chunks (not persisted separately) — keeps storage simple and avoids inconsistency.
+- MVP grounded_summary rule: one strong local ref is sufficient (instead of ≥2) to keep initial reports achievable.
+- model_inference is always validation_status=weak by design — cannot appear as verified fact.
+- invalid claims are force-set to user_visible=False in the validator.
+- Evidence validator returns mutated Claim objects (does not throw) to allow caller to inspect issues.
+
+### Evidence Validation Rules Implemented
+- direct_fact: requires ≥1 local EvidenceRef (chunk_id or page refs) → valid/verified, else invalid/hidden
+- grounded_summary: ≥1 local ref → valid/verified (MVP rule); 0 refs → weak/uncertain
+- model_inference: never verified; always weak; confidence forced to ai_generated/uncertain
+- external_result: requires source_api/source_url/doi → valid/external; else weak/uncertain
+- user_note: always weak/uncertain
+- invalid claims: user_visible=False enforced by validator
+
+### APIs / Schemas Added
+- GET /api/documents/{document_id}/context-pack — full context pack with stable evidence IDs
+- GET /api/documents/{document_id}/evidence — lightweight evidence refs (no full text)
+- ClaimType enum: direct_fact, grounded_summary, model_inference, external_result, user_note
+- ConfidenceLabel enum: verified, ai_generated, external, uncertain, invalid
+- EvidenceRef with is_local() helper
+- ResearchReadingReport skeleton (for Phase 3-B)
+
+### Tests Run
+- Command: `python -m pytest tests/ -q -p no:cacheprovider`
+  Result: 74 passed (21 new evidence tests + 53 existing)
+  Notes: All Phase 1/2 document, provider, summary, profile tests still pass.
+
+### Not Run / Failed
+- Frontend Vitest: blocked by esbuild spawn EPERM in sandbox (no frontend changes made)
+- Tauri cargo check: blocked by access denied in sandbox (no Rust changes made)
+- npx tsc --noEmit: not run (no TypeScript changes made)
+
+### Known Risks
+- Evidence validation is tested on manually constructed Claim objects; LLM claim extraction pipeline (Phase 3-B) may require schema tuning.
+- Context packs are not persisted — rebuilt on each request from chunk data; acceptable for MVP scale but may need caching for large documents.
+- test_evidence_layer.py is 593 lines (~21 tests); acceptable for a focused test file but may need splitting if more evidence tests are added in Phase 3-B/C.
+
+### PROJECT_MAP.md Update
+- Phase status updated to 3-A
+- Evidence module entries added to Backend Module Map
+- API surface expanded with context-pack and evidence endpoints
+- Context Pack and Evidence Validation data flows documented
+- Known limitations updated
+- Update log entry added
+
+### Next Step
+Phase 3-B: Deep Reading Report LLM Pipeline — connect LLM to generate claims from context pack, bind evidence refs, assemble ResearchReadingReport, and build frontend report UI.
+
 ## Entry Template
 
 ```md

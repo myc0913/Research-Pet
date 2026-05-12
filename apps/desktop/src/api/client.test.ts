@@ -38,4 +38,27 @@ describe("ApiClient", () => {
     expect(apiUrl("/documents/abc123")).toBe("/api/documents/abc123");
     expect(apiUrl("/documents/abc123/parse")).toBe("/api/documents/abc123/parse");
   });
+
+  it("should have reading report API methods", () => {
+    expect(typeof apiClient.readDocument).toBe("function");
+    expect(typeof apiClient.getDocumentReport).toBe("function");
+  });
+
+  it("builds reading report API URLs correctly", () => {
+    expect(apiUrl("/documents/abc123/read")).toBe("/api/documents/abc123/read");
+    expect(apiUrl("/documents/abc123/report")).toBe("/api/documents/abc123/report");
+  });
+
+  it("should have summary API methods", () => {
+    expect(typeof apiClient.summarizeDocument).toBe("function");
+    expect(typeof apiClient.getSummary).toBe("function");
+  });
+
+  it("should have provider profile methods", () => {
+    expect(typeof apiClient.listProfiles).toBe("function");
+    expect(typeof apiClient.createProfile).toBe("function");
+    expect(typeof apiClient.updateProfile).toBe("function");
+    expect(typeof apiClient.deleteProfile).toBe("function");
+    expect(typeof apiClient.setDefaultProfile).toBe("function");
+  });
 });

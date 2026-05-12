@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiClient, type DocumentDetailResponse, type QuickSummary, type ProviderProfile } from "../api/client";
 import { getSecureKeyValue } from "../api/secureKeyStore";
+import { ReadingReport } from "../components/ReadingReport";
 
 interface Props {
   documentId: string;
@@ -314,6 +315,16 @@ export function DocumentDetailPage({ documentId, onBack, onGoToSettings }: Props
         <div style={{ textAlign: "center", color: "#6b7f95", fontSize: "0.8rem", marginTop: "0.5rem" }}>
           检查已有总结...
         </div>
+      )}
+
+      {/* Deep reading report section */}
+      {doc.status === "parsed" && (
+        <ReadingReport
+          documentId={documentId}
+          defaultProfile={defaultProfile}
+          hasKey={hasKey}
+          onGoToSettings={onGoToSettings}
+        />
       )}
     </div>
   );

@@ -157,6 +157,82 @@ export interface SummarizeResponse {
   diagnostics: Record<string, unknown>;
 }
 
+// Reading report types
+
+export interface EvidenceRef {
+  evidence_id: string;
+  document_id: string;
+  version_id: string;
+  chunk_id: string | null;
+  page: number | null;
+  page_start: number | null;
+  page_end: number | null;
+  element_type: string;
+  excerpt: string;
+  bbox: Record<string, unknown> | null;
+  source_api: string | null;
+  source_url: string | null;
+  doi: string | null;
+}
+
+export type ClaimType = "direct_fact" | "grounded_summary" | "model_inference" | "external_result" | "user_note";
+export type ConfidenceLabel = "verified" | "ai_generated" | "external" | "uncertain" | "invalid";
+export type ValidationStatus = "valid" | "weak" | "invalid";
+export type ReportStatus = "ready" | "partial" | "failed";
+
+export interface ReportClaim {
+  claim_id: string;
+  text: string;
+  claim_type: ClaimType;
+  confidence_label: ConfidenceLabel;
+  evidence_refs: EvidenceRef[];
+  validation_status: ValidationStatus;
+  user_visible: boolean;
+}
+
+export interface ImportantTerm {
+  term: string;
+  definition: string;
+  evidence_ids: string[];
+}
+
+export interface ResearchReadingReport {
+  report_id: string;
+  document_id: string;
+  version_id: string;
+  title: string;
+  paper_type: string;
+  pet_summary: string;
+  one_sentence_contribution: string;
+  research_problem: string;
+  method_overview: string;
+  key_contributions: ReportClaim[];
+  experiments_and_results: ReportClaim[];
+  limitations: ReportClaim[];
+  open_questions: ReportClaim[];
+  important_terms: ImportantTerm[];
+  recommended_reading_order: string[];
+  evidence_summary: string;
+  confidence_overview: Record<string, unknown>;
+  status: ReportStatus;
+  provider: string;
+  model: string;
+  generated_at: string;
+  diagnostics: Record<string, unknown>;
+}
+
+export interface ReadRequest {
+  provider_name: string;
+  model: string;
+  base_url: string;
+  api_key: string;
+}
+
+export interface ReadResponse {
+  report: ResearchReadingReport | null;
+  diagnostics: Record<string, unknown>;
+}
+
 class ApiClient {
   private async request<T>(path: string, options?: RequestInit): Promise<T> {
     const res = await fetch(apiUrl(path), options);
@@ -274,6 +350,26 @@ class ApiClient {
 
   async getSummary(documentId: string): Promise<QuickSummary> {
     return this.request<QuickSummary>(`/documents/${documentId}/summary`);
+  }
+
+  // Reading reports
+
+  async readDocument(
+    documentId: string,
+    req: ReadRequest,
+  ): Promise<ReadResponse> {
+    return this.request<ReadResponse>(
+      `/documents/${documentId}/read`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(req),
+      },
+    );
+  }
+
+  async getDocumentReport(documentId: string): Promise<ResearchReadingReport> {
+    return this.request<ResearchReadingReport>(`/documents/${documentId}/report`);
   }
 }
 

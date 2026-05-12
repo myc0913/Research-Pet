@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Optional
 
 from research_pet.schemas.document import Chunk, Document, DocumentVersion
+from research_pet.schemas.reading_report import ResearchReadingReport
 from research_pet.schemas.summary import QuickSummary
 
 
@@ -146,4 +147,19 @@ class DocumentRepository:
         data = self._read_json(self._doc_dir(document_id) / "summary.json")
         if isinstance(data, dict) and data:
             return QuickSummary(**data)
+        return None
+
+    # ── Reports ─────────────────────────────────────────────────
+
+    def save_report(self, report: ResearchReadingReport) -> None:
+        self._ensure_doc_dir(report.document_id)
+        self._write_json(
+            self._doc_dir(report.document_id) / "report.json",
+            report.model_dump(),
+        )
+
+    def get_report(self, document_id: str) -> Optional[ResearchReadingReport]:
+        data = self._read_json(self._doc_dir(document_id) / "report.json")
+        if isinstance(data, dict) and data:
+            return ResearchReadingReport(**data)
         return None

@@ -57,12 +57,16 @@ def create_app() -> FastAPI:
     from research_pet.api.documents import router as documents_router
     from research_pet.api.providers import router as providers_router
     from research_pet.api.summaries import router as summaries_router
+    from research_pet.api.evidence import router as evidence_router
+    from research_pet.api.reports import router as reports_router
 
     app.include_router(health_router)
     app.include_router(config_router)
     app.include_router(documents_router)
     app.include_router(providers_router)
     app.include_router(summaries_router)
+    app.include_router(evidence_router)
+    app.include_router(reports_router)
 
     return app
 

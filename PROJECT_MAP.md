@@ -7,11 +7,11 @@
 
 | Field | Value |
 |---|---|
-| Current Phase | Phase 2-B — Provider profile persistence + secure API key storage (implemented) |
-| Current Milestone | Phase 2-B secure API key storage manual Windows smoke passed; quick summary manual smoke pending |
-| Last Updated | 2026-05-11 |
-| Last Task | Phase 2-B closeout verification and hygiene |
-| Current Risk Level | Medium-low: Windows Tauri secure key runtime smoke passed; cargo check and Vitest remain blocked in this sandbox by access/spawn permissions |
+| Current Phase | Phase 3 — Complete / Accepted; Phase 4 pending |
+| Current Milestone | Phase 3 closeout: manual acceptance passed on multiple papers; backend 92/92 pass; frontend 14/14 pass; TypeScript clean |
+| Last Updated | 2026-05-12 |
+| Last Task | Phase 3 closeout review and acceptance; docs updated; git hygiene clean; ready for Phase 4 branch |
+| Current Risk Level | Low: Phase 3 fully accepted; known non-blocking risks recorded; Phase 4 Ask This Paper + Project Library next |
 
 ## 1. Product Boundary Snapshot
 
@@ -127,6 +127,14 @@ Update this section after scaffolding.
 | provider profile schema | `apps/backend/research_pet/schemas/provider.py` | ProviderProfile, ProviderProfileCreate, ProviderProfileUpdate | runtime side effects | done |
 | provider profile repo | `apps/backend/research_pet/repositories/provider_profile_repo.py` | JSON persistence for provider profiles | LLM calls | done |
 | provider profile service | `apps/backend/research_pet/services/provider_profile_service.py` | profile CRUD, default-profile uniqueness | direct persistence outside repo | done |
+| evidence schemas | `apps/backend/research_pet/schemas/evidence.py` | ClaimType, ConfidenceLabel, EvidenceRef, Claim, ContextPack, ResearchReadingReport contracts | runtime side effects | done |
+| context pack service | `apps/backend/research_pet/services/context_pack_service.py` | build ContextPack from chunks with stable evidence_id | LLM calls, embeddings, ChromaDB | done |
+| evidence validator | `apps/backend/research_pet/services/evidence_validator.py` | validate claims against evidence rules, filter user-visible | persistence, provider calls | done |
+| evidence API | `apps/backend/research_pet/api/evidence.py` | GET /api/documents/{id}/context-pack, /evidence | business logic | done |
+| reading report schemas | `apps/backend/research_pet/schemas/reading_report.py` | ReportClaim, ImportantTerm, ResearchReadingReport contracts | runtime side effects | done |
+| reading report service | `apps/backend/research_pet/services/reading_report_service.py` | context pack → LLM → JSON parse → evidence binding → validation → report artifact | UI decisions | done |
+| reports API | `apps/backend/research_pet/api/reports.py` | POST /api/documents/{id}/read, GET /api/documents/{id}/report | business logic | done |
+| reading report component | `apps/desktop/src/components/ReadingReport.tsx` | report display with all states, claim sections, evidence drawer, confidence badges, diagnostic panel | backend assumptions | done |
 
 ## 4. Frontend Module Map
 
@@ -143,6 +151,7 @@ Update this section after scaffolding.
 | pages/detail | `apps/desktop/src/pages/DocumentDetailPage.tsx` | + summarize button, inline config, result display | backend assumptions | done |
 | secure key store | `apps/desktop/src/api/secureKeyStore.ts` | Tauri keyring invoke wrapper with dev fallback | secret storage in localStorage | done |
 | stores | `apps/desktop/src/stores/` | shared UI state | direct file operations | future |
+| reading report | `apps/desktop/src/components/ReadingReport.tsx` | deep reading report display, claim/evidence UI, confidence badges, dev trace panel | backend data manipulation | done |
 
 ## 5. Tauri Module Map
 
@@ -175,6 +184,10 @@ Current API contract should match `docs/contracts/API_CONTRACT.md`.
 | POST | `/api/providers/profiles/{profile_id}/set-default` | providers API | done | set profile as default |
 | POST | `/api/documents/{document_id}/summarize` | summaries API | done | generate quick summary from parsed PDF |
 | GET | `/api/documents/{document_id}/summary` | summaries API | done | retrieve existing quick summary |
+| GET | `/api/documents/{document_id}/context-pack` | evidence API | done | build context pack from chunks with stable evidence IDs |
+| GET | `/api/documents/{document_id}/evidence` | evidence API | done | lightweight evidence refs (no full text) |
+| POST | `/api/documents/{document_id}/read` | reports API | done | generate deep reading report from parsed PDF |
+| GET | `/api/documents/{document_id}/report` | reports API | done | retrieve latest reading report |
 
 ## 7. Data Flow Map
 
@@ -265,16 +278,88 @@ Manual acceptance summary:
 5. Provider test works with the saved key.
 ```
 
+### Context Pack Flow (Phase 3-A)
+
+```text
+Document (parsed)
+→ DocumentRepository.get_chunks_for_document()
+→ ContextPackBuilder.build_context_pack(document_id, repo)
+→ for each chunk: derive stable evidence_id = sha256(doc_id:ver_id:chunk_id)[:12]
+→ ContextPackEntry(evidence_id, chunk_id, page range, excerpt, full_text, token_estimate)
+→ ContextPack(entries, total_tokens)
+→ return as JSON response or use in services
+```
+
+### Evidence Validation Flow (Phase 3-A)
+
+```text
+Claim (LLM-generated or constructed)
+→ validate_claim(claim)
+  → direct_fact: check local evidence refs → valid/invalid + user_visible
+  → grounded_summary: check evidence count → valid/weak + confidence
+  → model_inference: infer confidence → always weak, labeled ai_generated
+  → external_result: check source metadata → valid/weak
+  → user_note: always weak, labeled uncertain
+→ invalid claims: user_visible = False
+→ filter_user_visible(claims) for user-facing display
+```
+
+### Deep Reading Report Flow (Phase 3-B)
+
+```text
+User clicks "深度阅读" on document detail
+→ frontend POST /api/documents/{id}/read with provider config + api_key
+→ ReadingReportService.generate_reading_report:
+  → loads document + version from DocumentRepository
+  → builds context pack via ContextPackBuilder
+  → builds LLM prompt with context pack entries + evidence_ids
+  → calls llm_client.chat_completion (openai.AsyncOpenAI)
+  → parses JSON, validates with LLMReportDraft Pydantic schema
+  → evidence binding: resolves evidence_ids against context pack
+  → for each claim draft: builds EvidenceRef, runs evidence_validator.validate_claim()
+  → unknown evidence_ids → downgrade claim to model_inference/uncertain
+  → direct_fact without local evidence → invalid, user_visible=False
+  → assembles ResearchReadingReport with validated ReportClaims
+  → computes confidence_overview counts
+  → persists report.json via DocumentRepository
+→ frontend renders report sections with confidence labels
+→ diagnostics hidden in <details> element
+```
+
+### Deep Reading Report UI Flow (Phase 3-C)
+
+```text
+DocumentDetailPage (parsed doc)
+→ useEffect: load default profile + check secure key
+→ ReadingReport component mounts
+  → GET /api/documents/{id}/report
+    → 200: display report with sections
+    → 404: show "generate" prompt
+  → User clicks "让咕咕深度阅读"
+    → getSecureKeyValue from Tauri keyring
+    → POST /api/documents/{id}/read {provider_name, model, base_url, api_key}
+    → Loading spinner with pet message
+    → Response:
+      → report.status=ready → PetNarrationCard + QuickInsightCards + FullReportAccordion
+      → report.status=partial → Same with warning badge + confidence note
+      → report.status=failed → Error with retry button + diagnostics panel
+      → Error/400 → Friendly error with Settings link
+→ Claims with user_visible=false filtered from default view
+→ Each visible claim shows ConfidenceBadge
+→ Click "查看证据" → EvidenceDrawer with evidence_id, page, chunk_id, excerpt
+→ DeveloperTracePanel collapsed by default (<details>)
+```
+
 ### Future Reading Flow
 
 ```text
 DocumentVersion
 → chunks
-→ context pack
-→ quick summary schema
-→ claim candidates
-→ evidence binding
-→ reading report schema
+→ context pack (Phase 3-A)
+→ quick summary schema (Phase 2)
+→ claim candidates (Phase 3-B)
+→ evidence binding (Phase 3-B)
+→ reading report schema (Phase 3-B)
 → pet narration
 → user-visible report
 ```
@@ -741,8 +826,24 @@ Superseded by the final manual Phase 0 acceptance result recorded above: release
 - Provider profiles are persisted as JSON under <data_dir>/config/profiles.json. Backend API manages profiles; frontend uses secure key store for API keys.
 - `cargo fmt --check` passed after the Windows keyring password-backend fix. `cargo check` was attempted again during closeout but blocked in this sandbox by Windows access-denied errors in `src-tauri/target`; escalated retries timed out. Vitest is also blocked here by esbuild `spawn EPERM`; TypeScript is clean.
 - Temporary `apps/desktop/src-tauri/codex-target-check/` was verified as a Codex-created Cargo target directory, but removal was blocked by approval review timeouts.
-- No Evidence Layer implementation yet.
-- No database schema yet.
+- Phase 3-B Deep Reading Report LLM Pipeline implemented: reading report generation, evidence binding, validation, persistence, and API retrieval.
+- No database schema yet (JSON file persistence used throughout).
+- Context packs are built on-the-fly from chunks (not persisted to a separate directory).
+- `services/reading_report_service.py` is 518 lines — slightly over the 500-line threshold; the prompt text and evidence binding logic are candidates for extraction in a future cleanup.
+- Frontend report UI (ReadingReport component) integrated into DocumentDetailPage; uses inline styles matching existing patterns.
+- **Known risk — empty provider fields**: During manual smoke, POST /api/documents/{id}/read with empty provider/model/api_key caused 500 Internal Server Error. **Fixed in Phase 3-C:** backend validation returns 400 `provider_config_missing` before the LLM call, and frontend guards check for profile + API key before calling /read. Manual smoke with correct provider config confirmed the pipeline works end-to-end. No dedicated unit test for this guard clause (recorded as minor test gap, non-blocking).
+- No frontend evidence excerpt/page interaction beyond expand/collapse (Phase 3-D).
+- **Phase 3 Manual Acceptance (2026-05-12): PASS.**
+  - Multiple papers tested with real LLM provider under correct config.
+  - Report content complete with pet narration, key contributions, experiments, limitations, open questions.
+  - Evidence excerpt interaction worked (expand/collapse per claim).
+  - Confidence labels (verified/ai_generated/external/uncertain) visible on claims.
+  - Developer diagnostics hidden by default (HTML `<details>` collapsed).
+  - Quick summary flow still functional (no regression).
+  - Provider-empty guard verified: empty config returns clear error, not 500.
+  - ReadingReport.tsx ~530 lines: sub-component extraction candidate for future cleanup.
+  - reading_report_service.py 518 lines: prompt/evidence extraction candidate for future cleanup.
+  - LLM prompt not broadly tuned across paper types — may need iteration in Phase 4+.
 
 ## 13. Update Log
 
@@ -770,3 +871,7 @@ Superseded by the final manual Phase 0 acceptance result recorded above: release
 | 2026-05-11 | Phase 2-B read-back verification | added read-back verification in set_secure_key (fresh Entry roundtrip); canonical identity helper getKeyIdentity() in frontend; handleSaveKey verifies read-back before marking keySaved; all Rust commands log both service and account; service constant changed to "research-pet-provider-api-key" | cargo check 0 warnings, tsc clean, backend 53/53, frontend 10/10 | actual keyring storage on Windows may still fail; read-back will now surface clear error instead of false saved state |
 | 2026-05-11 | Phase 2-B Windows keyring password backend | replaced binary `set_secret`/`get_secret` calls with string `set_password`/`get_password`; enabled keyring `windows-native` feature so Windows uses Credential Manager instead of the mock backend | cargo fmt --check passed; cargo check attempted but blocked by sandbox access denied; npm run tauri dev escalation timed out | manual Windows Tauri smoke still required to confirm Credential Manager persistence |
 | 2026-05-11 | Phase 2-B closeout verification | recorded manual Windows Tauri smoke PASS for provider profile save, key save/read-back, restart persistence, and provider test with saved key; verified keyring feature/API usage; attempted temp cleanup | npx tsc --noEmit passed; cargo check blocked by access denied; npx vitest --run blocked by esbuild spawn EPERM | quick summary manual smoke remains pending; temp codex-target-check cleanup blocked by approval timeout |
+| 2026-05-11 | Phase 3-A evidence layer | evidence schemas (ClaimType, ConfidenceLabel, EvidenceRef, Claim, ContextPack, ResearchReadingReport), context pack builder service, evidence validator service, evidence API endpoints (GET context-pack, GET evidence), claim validation rules (direct_fact→local evidence required, grounded_summary→≥1 local ref, model_inference→always weak/ai_generated, external_result→source metadata, invalid→hidden) | backend 74/74 (21 new + 53 existing), tsc clean (no frontend changes) | Phase 3-B Deep Reading Report LLM Pipeline next; no frontend UI for evidence layer yet |
+| 2026-05-11 | Phase 3-B deep reading report | reading report schemas (ReportClaim, ImportantTerm, ResearchReadingReport), reading report service with full pipeline (context pack → LLM → JSON parse → schema validate → evidence binding → evidence validate → report artifact), report API (POST /read, GET /report), report persistence in DocumentRepository | backend 92/92 (18 new + 74 existing), tsc clean (no frontend changes) | Phase 3-C PaperReadingResultPage frontend display next; reading_report_service.py at 518 lines may need prompt/evidence extraction |
+| 2026-05-12 | Phase 3-C frontend report display | ReadingReport component (PetNarrationCard, QuickInsightCards, FullReportAccordion, ConfidenceBadge, EvidenceDrawer, DeveloperTracePanel), TypeScript types + API client methods (readDocument, getDocumentReport), integrated into DocumentDetailPage, backend validation for empty provider fields (provider_config_missing), API client test expanded | backend 92/92, frontend 14/14 (11 client + 3 pet state), tsc clean | Phase 3-D frontend/manual acceptance and developer trace hardening; Phase 4 Ask This Paper only after Phase 3 total acceptance |
+| 2026-05-12 | Phase 3 closeout review | Manual acceptance PASS on multiple papers; provider-empty 500 risk confirmed fixed; docs updated (ROADMAP.md Phase 3 exit gate passed, PROJECT_MAP.md acceptance recorded); git hygiene clean; all tests pass (backend 92/92, frontend 14/14, tsc clean) | Phase 3 accepted; Phase 4 branch ready | ReadingReport.tsx (~530 lines) and reading_report_service.py (~518 lines) are over threshold — extract sub-components/modules in future cleanup; no dedicated test for empty-provider guard; LLM prompt tuning deferred |

@@ -50,7 +50,7 @@ For Claude Code settings, use:
 | `RP_PARSED_DIR` | derived | `<data_dir>/parsed` | `core/paths.py` | parser | no | done | Phase 1 |
 | `RP_CHUNKS_DIR` | derived | `<data_dir>/chunks` | `core/paths.py` | chunk store | no | done | Phase 1 |
 | `RP_SUMMARIES_DIR` | derived | `<data_dir>/summaries` | `core/paths.py` | summary store | no | done | Phase 2 |
-| `RP_REPORTS_DIR` | derived | `<data_dir>/reports` | `core/paths.py` | reading reports | no | future | Phase 3+ |
+| `RP_REPORTS_DIR` | derived | `<data_dir>/reports` | `core/paths.py` | reading reports | no | future | Phase 3+ standalone report export; current reports stored as report.json under document dir |
 | `RP_CACHE_DIR` | derived | `<data_dir>/cache` | `core/paths.py` | provider/cache | no | future | optional |
 | `RP_CONFIG_DIR` | derived | `<data_dir>/config` | `core/paths.py` | provider profiles config | no | done | Phase 2-B; stores profiles.json |
 | `RP_PROVIDER_DEFAULT` | env/yaml/UI | `openai` | provider config service | provider service | no | done | Phase 2; openai / longcat / deepseek / custom |
