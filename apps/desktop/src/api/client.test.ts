@@ -69,4 +69,19 @@ describe("ApiClient", () => {
     expect(typeof apiClient.deleteProfile).toBe("function");
     expect(typeof apiClient.setDefaultProfile).toBe("function");
   });
+
+  it("should have project API methods", () => {
+    expect(typeof apiClient.createProject).toBe("function");
+    expect(typeof apiClient.listProjects).toBe("function");
+    expect(typeof apiClient.getProject).toBe("function");
+    expect(typeof apiClient.addDocumentToProject).toBe("function");
+    expect(typeof apiClient.removeDocumentFromProject).toBe("function");
+  });
+
+  it("builds project API URLs correctly", () => {
+    expect(apiUrl("/projects")).toBe("/api/projects");
+    expect(apiUrl("/projects/abc123")).toBe("/api/projects/abc123");
+    expect(apiUrl("/projects/abc123/documents")).toBe("/api/projects/abc123/documents");
+    expect(apiUrl("/projects/abc123/documents/doc456")).toBe("/api/projects/abc123/documents/doc456");
+  });
 });

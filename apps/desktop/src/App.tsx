@@ -3,12 +3,20 @@ import { HomePetPage } from "./pages/HomePetPage";
 import { DocumentLibraryPage } from "./pages/DocumentLibraryPage";
 import { DocumentDetailPage } from "./pages/DocumentDetailPage";
 import { ProviderSettingsPage } from "./pages/ProviderSettingsPage";
+import { ProjectListPage } from "./pages/ProjectListPage";
+import { ProjectDetailPage } from "./pages/ProjectDetailPage";
+
+type DetailBackTo =
+  | { kind: "library" }
+  | { kind: "project"; projectId: string; projectName: string };
 
 type Page =
   | { name: "home" }
   | { name: "library" }
-  | { name: "detail"; documentId: string }
-  | { name: "settings" };
+  | { name: "detail"; documentId: string; backTo: DetailBackTo }
+  | { name: "settings" }
+  | { name: "projects" }
+  | { name: "project-detail"; projectId: string };
 
 export function App() {
   const [page, setPage] = useState<Page>({ name: "home" });
@@ -16,17 +24,29 @@ export function App() {
   if (page.name === "library") {
     return (
       <DocumentLibraryPage
-        onSelectDocument={(id) => setPage({ name: "detail", documentId: id })}
+        onSelectDocument={(id) =>
+          setPage({ name: "detail", documentId: id, backTo: { kind: "library" } })
+        }
         onBackToHome={() => setPage({ name: "home" })}
       />
     );
   }
 
   if (page.name === "detail") {
+    const handleDetailBack = () => {
+      const bt = page.backTo;
+      if (bt.kind === "project") {
+        setPage({ name: "project-detail", projectId: bt.projectId });
+      } else {
+        setPage({ name: "library" });
+      }
+    };
+
     return (
       <DocumentDetailPage
         documentId={page.documentId}
-        onBack={() => setPage({ name: "library" })}
+        backTo={page.backTo}
+        onBack={handleDetailBack}
         onGoToSettings={() => setPage({ name: "settings" })}
       />
     );
@@ -36,10 +56,36 @@ export function App() {
     return <ProviderSettingsPage onBack={() => setPage({ name: "home" })} />;
   }
 
+  if (page.name === "projects") {
+    return (
+      <ProjectListPage
+        onOpenProject={(id) => setPage({ name: "project-detail", projectId: id })}
+        onBack={() => setPage({ name: "home" })}
+      />
+    );
+  }
+
+  if (page.name === "project-detail") {
+    return (
+      <ProjectDetailPage
+        projectId={page.projectId}
+        onBack={() => setPage({ name: "projects" })}
+        onOpenDocument={(docId, projectName) =>
+          setPage({
+            name: "detail",
+            documentId: docId,
+            backTo: { kind: "project", projectId: page.projectId, projectName },
+          })
+        }
+      />
+    );
+  }
+
   return (
     <HomePetPage
       onEnterLibrary={() => setPage({ name: "library" })}
       onEnterSettings={() => setPage({ name: "settings" })}
+      onEnterProjects={() => setPage({ name: "projects" })}
     />
   );
 }

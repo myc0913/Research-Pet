@@ -269,6 +269,61 @@ export interface AskResponse {
   diagnostics?: Record<string, unknown>;
 }
 
+// Project types
+
+export interface ProjectCreate {
+  name: string;
+  description?: string;
+}
+
+export interface Project {
+  project_id: string;
+  name: string;
+  description: string;
+  created_at: string;
+  updated_at: string;
+  document_ids: string[];
+}
+
+export interface ProjectListItem {
+  project_id: string;
+  name: string;
+  description: string;
+  document_count: number;
+  created_at: string;
+}
+
+export interface ProjectDocumentEntry {
+  document_id: string;
+  title: string;
+  file_name: string;
+  status: string;
+  created_at: string;
+}
+
+export interface ProjectDetailResponse {
+  project: Project;
+  documents: ProjectDocumentEntry[];
+}
+
+export interface ProjectListResponse {
+  projects: Project[];
+}
+
+export interface AddDocumentToProjectResponse {
+  project_id: string;
+  document_id: string;
+  added: boolean;
+  status: "added" | "already_present";
+  message: string;
+}
+
+export interface RemoveDocumentFromProjectResponse {
+  project_id: string;
+  document_id: string;
+  removed: boolean;
+}
+
 class ApiClient {
   private async request<T>(path: string, options?: RequestInit): Promise<T> {
     const res = await fetch(apiUrl(path), options);
@@ -401,6 +456,48 @@ class ApiClient {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(req),
       },
+    );
+  }
+
+  // Projects
+
+  async createProject(data: ProjectCreate): Promise<Project> {
+    return this.request<Project>("/projects", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+  }
+
+  async listProjects(): Promise<ProjectListResponse> {
+    return this.request<ProjectListResponse>("/projects");
+  }
+
+  async getProject(projectId: string): Promise<ProjectDetailResponse> {
+    return this.request<ProjectDetailResponse>(`/projects/${projectId}`);
+  }
+
+  async addDocumentToProject(
+    projectId: string,
+    documentId: string,
+  ): Promise<AddDocumentToProjectResponse> {
+    return this.request<AddDocumentToProjectResponse>(
+      `/projects/${projectId}/documents`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ document_id: documentId }),
+      },
+    );
+  }
+
+  async removeDocumentFromProject(
+    projectId: string,
+    documentId: string,
+  ): Promise<RemoveDocumentFromProjectResponse> {
+    return this.request<RemoveDocumentFromProjectResponse>(
+      `/projects/${projectId}/documents/${documentId}`,
+      { method: "DELETE" },
     );
   }
 

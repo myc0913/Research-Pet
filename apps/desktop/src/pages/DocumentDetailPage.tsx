@@ -1,16 +1,21 @@
 import { useEffect, useState } from "react";
-import { apiClient, type DocumentDetailResponse, type QuickSummary, type ProviderProfile } from "../api/client";
+import { apiClient, type DocumentDetailResponse, type Project, type QuickSummary, type ProviderProfile } from "../api/client";
 import { getSecureKeyValue } from "../api/secureKeyStore";
 import { ReadingReport } from "../components/ReadingReport";
 import { AskThisPaperChat } from "../components/AskThisPaperChat";
 
+type DetailBackTo =
+  | { kind: "library" }
+  | { kind: "project"; projectId: string; projectName: string };
+
 interface Props {
   documentId: string;
+  backTo: DetailBackTo;
   onBack: () => void;
   onGoToSettings: () => void;
 }
 
-export function DocumentDetailPage({ documentId, onBack, onGoToSettings }: Props) {
+export function DocumentDetailPage({ documentId, backTo, onBack, onGoToSettings }: Props) {
   const [doc, setDoc] = useState<DocumentDetailResponse | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [errorMessage, setErrorMessage] = useState("");
@@ -25,6 +30,12 @@ export function DocumentDetailPage({ documentId, onBack, onGoToSettings }: Props
   // Auto-loaded profile state
   const [defaultProfile, setDefaultProfile] = useState<ProviderProfile | null>(null);
   const [hasKey, setHasKey] = useState(false);
+
+  // Add to project state
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [selectedProjectId, setSelectedProjectId] = useState("");
+  const [addToProjectState, setAddToProjectState] = useState<"idle" | "loading" | "success" | "duplicate" | "error">("idle");
+  const [addToProjectMessage, setAddToProjectMessage] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -85,6 +96,40 @@ export function DocumentDetailPage({ documentId, onBack, onGoToSettings }: Props
     return () => { cancelled = true; };
   }, [documentId]);
 
+  // Load projects for Add to Project
+  useEffect(() => {
+    let cancelled = false;
+    async function loadProjects() {
+      try {
+        const result = await apiClient.listProjects();
+        if (!cancelled) setProjects(result.projects);
+      } catch {
+        // Projects not available — silently ignore
+      }
+    }
+    loadProjects();
+    return () => { cancelled = true; };
+  }, [documentId]);
+
+  const handleAddToProject = async (projectId: string) => {
+    setSelectedProjectId(projectId);
+    setAddToProjectState("loading");
+    setAddToProjectMessage("");
+    try {
+      const result = await apiClient.addDocumentToProject(projectId, documentId);
+      if (result.status === "already_present") {
+        setAddToProjectState("duplicate");
+        setAddToProjectMessage(`该文档已在项目「${projects.find(p => p.project_id === projectId)?.name ?? projectId}」中。`);
+      } else {
+        setAddToProjectState("success");
+        setAddToProjectMessage(`已添加到项目「${projects.find(p => p.project_id === projectId)?.name ?? projectId}」。`);
+      }
+    } catch (err) {
+      setAddToProjectState("error");
+      setAddToProjectMessage(err instanceof Error ? err.message : "添加失败");
+    }
+  };
+
   const handleSummarize = async () => {
     if (!defaultProfile) return;
 
@@ -116,6 +161,10 @@ export function DocumentDetailPage({ documentId, onBack, onGoToSettings }: Props
     }
   };
 
+  const backLabel = backTo.kind === "project"
+    ? `← 返回项目`
+    : "← 文档库";
+
   if (status === "loading") {
     return (
       <div style={{ textAlign: "center", padding: "3rem" }}>
@@ -130,7 +179,7 @@ export function DocumentDetailPage({ documentId, onBack, onGoToSettings }: Props
       <div style={{ textAlign: "center", padding: "3rem" }}>
         <p style={{ color: "#d9534f", marginBottom: "1rem" }}>{errorMessage || "文档加载失败"}</p>
         <button onClick={onBack} style={backButtonStyle}>
-          ← 返回文档库
+          {backLabel}
         </button>
       </div>
     );
@@ -139,13 +188,139 @@ export function DocumentDetailPage({ documentId, onBack, onGoToSettings }: Props
   return (
     <div style={{ width: "100%", maxWidth: 800, padding: "1.5rem", margin: "0 auto" }}>
       {/* Header */}
-      <div style={{ display: "flex", alignItems: "center", gap: "1rem", marginBottom: "1.5rem" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "1rem", marginBottom: "1rem" }}>
         <button onClick={onBack} style={backButtonStyle}>
-          ← 文档库
+          {backLabel}
         </button>
         <h2 style={{ fontSize: "1.3rem", color: "#c8d6e5", flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {doc.title}
         </h2>
+      </div>
+
+      {/* Project context badge */}
+      {backTo.kind === "project" && (
+        <div style={{
+          background: "rgba(90,143,108,0.08)",
+          border: "1px solid rgba(90,143,108,0.15)",
+          borderRadius: 8,
+          padding: "0.35rem 0.75rem",
+          marginBottom: "0.75rem",
+          display: "inline-block",
+        }}>
+          <span style={{ color: "#5cb85c", fontSize: "0.75rem" }}>
+            来自项目：{backTo.projectName || "—"}
+          </span>
+        </div>
+      )}
+
+      {/* ── Action area: Add to Project + Quick Read ── */}
+      <div style={{
+        background: "rgba(255,255,255,0.05)",
+        borderRadius: 12,
+        padding: "1rem 1.25rem",
+        marginBottom: "1rem",
+      }}>
+        <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", alignItems: "flex-start" }}>
+          {/* Add to Project */}
+          <div style={{ flex: "1 1 260px", minWidth: 0 }}>
+            <div style={{ color: "#a0b4c8", fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.5rem" }}>
+              加入项目
+            </div>
+
+            {projects.length === 0 ? (
+              <div style={{ color: "#6b7f95", fontSize: "0.8rem" }}>
+                还没有项目。
+                <button
+                  onClick={onBack}
+                  style={{ background: "none", border: "none", color: "#5a8f6c", cursor: "pointer", fontSize: "0.8rem", textDecoration: "underline", padding: 0, marginLeft: "0.25rem" }}
+                >
+                  从首页创建项目 →
+                </button>
+              </div>
+            ) : (
+              <div>
+                {/* Project card list */}
+                <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem", marginBottom: "0.5rem" }}>
+                  {projects.map((p) => {
+                    const isTarget = addToProjectState !== "idle" && addToProjectState !== "error" && addToProjectState !== "loading" && selectedProjectId === p.project_id;
+                    return (
+                      <button
+                        key={p.project_id}
+                        onClick={() => handleAddToProject(p.project_id)}
+                        disabled={addToProjectState === "loading"}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          width: "100%",
+                          background: isTarget ? "rgba(90,143,108,0.12)" : "rgba(0,0,0,0.15)",
+                          border: isTarget ? "1px solid rgba(90,143,108,0.4)" : "1px solid rgba(255,255,255,0.06)",
+                          borderRadius: 8,
+                          padding: "0.45rem 0.7rem",
+                          cursor: addToProjectState === "loading" ? "default" : "pointer",
+                          textAlign: "left",
+                          fontSize: "0.8rem",
+                          color: "#c8d6e5",
+                          opacity: addToProjectState === "loading" ? 0.6 : 1,
+                        }}
+                      >
+                        <span>{p.name}</span>
+                        <span style={{ color: "#4a5f75", fontSize: "0.7rem" }}>
+                          {p.document_ids.length} 篇
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* State messages */}
+                {addToProjectState === "loading" && (
+                  <div style={{ color: "#6b7f95", fontSize: "0.8rem", display: "flex", alignItems: "center", gap: "0.3rem" }}>
+                    <span>⏳</span> 正在添加...
+                  </div>
+                )}
+                {addToProjectState === "success" && (
+                  <div style={{ color: "#5cb85c", fontSize: "0.8rem", display: "flex", alignItems: "center", gap: "0.3rem" }}>
+                    <span>✓</span> {addToProjectMessage}
+                  </div>
+                )}
+                {addToProjectState === "duplicate" && (
+                  <div style={{ color: "#f0ad4e", fontSize: "0.8rem", display: "flex", alignItems: "center", gap: "0.3rem" }}>
+                    <span>⚠</span> {addToProjectMessage}
+                  </div>
+                )}
+                {addToProjectState === "error" && (
+                  <div style={{ color: "#d9534f", fontSize: "0.8rem", display: "flex", alignItems: "center", gap: "0.3rem" }}>
+                    <span>✗</span> {addToProjectMessage}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Quick Read / Summarize (if parsed) */}
+          {doc.status === "parsed" && defaultProfile && hasKey && !summary && !summarizing && (
+            <div style={{ flex: "0 0 auto", minWidth: 160 }}>
+              <div style={{ color: "#a0b4c8", fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.5rem" }}>
+                快速阅读
+              </div>
+              <button onClick={handleSummarize} style={summarizeButtonSmallStyle}>
+                📖 让咕咕快速读一下
+              </button>
+            </div>
+          )}
+
+          {doc.status === "parsed" && !defaultProfile && (
+            <div style={{ flex: "0 0 auto", minWidth: 160 }}>
+              <div style={{ color: "#a0b4c8", fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.5rem" }}>
+                快速阅读
+              </div>
+              <button onClick={onGoToSettings} style={summarizeButtonSmallStyle}>
+                配置 AI 服务
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Metadata */}
@@ -201,10 +376,10 @@ export function DocumentDetailPage({ documentId, onBack, onGoToSettings }: Props
         )}
       </div>
 
-      {/* Summarize section */}
+      {/* Summarize section (full, for non-action-bar cases) */}
       {doc.status === "parsed" && (
         <div style={{ marginTop: "1rem" }}>
-          {/* No profile configured */}
+          {/* No profile/no key and no summary */}
           {!defaultProfile && !summary && (
             <div style={{
               background: "rgba(255,255,255,0.05)",
@@ -221,7 +396,6 @@ export function DocumentDetailPage({ documentId, onBack, onGoToSettings }: Props
             </div>
           )}
 
-          {/* Profile exists but no key */}
           {defaultProfile && !hasKey && !summary && (
             <div style={{
               background: "rgba(255,255,255,0.05)",
@@ -239,33 +413,7 @@ export function DocumentDetailPage({ documentId, onBack, onGoToSettings }: Props
             </div>
           )}
 
-          {/* Ready to summarize */}
-          {defaultProfile && hasKey && !summary && !summarizing && (
-            <div style={{
-              background: "rgba(255,255,255,0.05)",
-              borderRadius: 12,
-              padding: "1.25rem",
-            }}>
-              <div style={{ color: "#6b7f95", fontSize: "0.8rem", marginBottom: "0.75rem" }}>
-                使用默认配置：{defaultProfile.name} · {defaultProfile.provider} · {defaultProfile.model}
-                {" "}
-                <button
-                  onClick={onGoToSettings}
-                  style={{ background: "none", border: "none", color: "#5a8f6c", cursor: "pointer", fontSize: "0.8rem", textDecoration: "underline" }}
-                >
-                  更改
-                </button>
-              </div>
-              <button
-                onClick={handleSummarize}
-                style={summarizeButtonStyle}
-              >
-                📖 让咕咕快速读一下
-              </button>
-            </div>
-          )}
-
-          {/* Summarizing */}
+          {/* Summarizing (only shown if no quick-read button was used) */}
           {summarizing && (
             <div style={{
               background: "rgba(255,255,255,0.05)",
@@ -474,4 +622,16 @@ const summarizeButtonStyle: React.CSSProperties = {
   cursor: "pointer",
   fontSize: "0.95rem",
   fontWeight: 600,
+};
+
+const summarizeButtonSmallStyle: React.CSSProperties = {
+  background: "#5a8f6c",
+  border: "none",
+  color: "#fff",
+  borderRadius: 8,
+  padding: "0.45rem 0.9rem",
+  cursor: "pointer",
+  fontSize: "0.8rem",
+  fontWeight: 600,
+  whiteSpace: "nowrap",
 };

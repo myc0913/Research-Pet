@@ -7,11 +7,11 @@
 
 | Field | Value |
 |---|---|
-| Current Phase | Phase 4-A — Ask This Paper complete (manual review passed); Phase 4-B Project Library pending |
-| Current Milestone | Phase 4-A accepted: single-document QA; manual review recorded; token/reasoning follow-ups deferred; Phase 4-B guardrails documented |
+| Current Phase | Phase 4-B.1 — UX polish complete; Phase 5 Pet Experience next |
+| Current Milestone | Phase 4-B.1: frontend UX polish (Add-to-Project clarity, layout restructure, navigation context); backend 128/128 pass; frontend 18/18 pass; TypeScript clean |
 | Last Updated | 2026-05-12 |
-| Last Task | Phase 4-A manual review follow-up: document token/cost and reasoning-depth boundaries; clarify Phase 4-B scope (docs only, no code changes) |
-| Current Risk Level | Low: Phase 4-A accepted; token cost and reasoning-depth limitations documented as non-blocking; Phase 4-B ready |
+| Last Task | Phase 4-B.1 UX polish: add-to-project card list, document detail layout restructure, project-to-document navigation context, project doc row polish |
+| Current Risk Level | Low: Phase 4 complete with UX polish; Phase 5 Pet Experience + Internal MVP next |
 
 ## 1. Product Boundary Snapshot
 
@@ -139,6 +139,12 @@ Update this section after scaffolding.
 | ask this paper service | `apps/backend/research_pet/services/ask_this_paper_service.py` | retrieval → context → LLM → evidence validate → answer | cross-document Q&A | done |
 | reading report component | `apps/desktop/src/components/ReadingReport.tsx` | report display with all states, claim sections, evidence drawer, confidence badges, diagnostic panel | backend assumptions | done |
 | ask this paper component | `apps/desktop/src/components/AskThisPaperChat.tsx` | question input, answer/evidence/insufficient/error display | backend assumptions | done |
+| project schema | `apps/backend/research_pet/schemas/project.py` | Project, ProjectCreate, ProjectDetail, ProjectAddDocument contracts | runtime side effects | done |
+| project repository | `apps/backend/research_pet/repositories/project_repo.py` | JSON persistence for projects and document-project relations | LLM calls | done |
+| project service | `apps/backend/research_pet/services/project_service.py` | project CRUD, idempotent add, no-delete-on-remove, document validation | direct persistence outside repo | done |
+| projects API | `apps/backend/research_pet/api/projects.py` | POST/GET projects, POST/DELETE document-project relations | business logic | done |
+| project list page | `apps/desktop/src/pages/ProjectListPage.tsx` | project list + create form | backend assumptions | done |
+| project detail page | `apps/desktop/src/pages/ProjectDetailPage.tsx` | project info + document list + remove | backend assumptions | done |
 
 ## 4. Frontend Module Map
 
@@ -193,6 +199,11 @@ Current API contract should match `docs/contracts/API_CONTRACT.md`.
 | POST | `/api/documents/{document_id}/read` | reports API | done | generate deep reading report from parsed PDF |
 | GET | `/api/documents/{document_id}/report` | reports API | done | retrieve latest reading report |
 | POST | `/api/documents/{document_id}/ask` | ask API | done | ask question about current paper, evidence-grounded answer |
+| POST | `/api/projects` | projects API | done | create a new project |
+| GET | `/api/projects` | projects API | done | list all projects |
+| GET | `/api/projects/{project_id}` | projects API | done | project detail with resolved document metadata |
+| POST | `/api/projects/{project_id}/documents` | projects API | done | add document to project (idempotent) |
+| DELETE | `/api/projects/{project_id}/documents/{document_id}` | projects API | done | remove document from project (does not delete document) |
 
 ## 7. Data Flow Map
 
@@ -351,6 +362,37 @@ User asks question on document detail page
 → frontend renders answer with cited chunk excerpts (expandable)
 → insufficient evidence: amber display with friendly pet message
 → error: red display with retry/settings links
+```
+
+### Project Library Flow (Phase 4-B)
+
+```text
+User creates project from home page or project list page
+→ frontend POST /api/projects {name, description}
+→ ProjectService creates Project, persists via ProjectRepository (JSON)
+→ frontend refreshes project list
+
+User adds document to project from document detail page
+→ frontend loads project list (GET /api/projects)
+→ user selects project, clicks "添加"
+→ frontend POST /api/projects/{project_id}/documents {document_id}
+→ ProjectService validates project exists + document exists
+→ ProjectRepository.add_document_to_project (idempotent: skips if already present)
+→ returns {added: true/false, status: "added"|"already_present"}
+→ frontend shows success/duplicate message
+
+User views project detail
+→ frontend GET /api/projects/{project_id}
+→ ProjectService resolves document metadata for each document_id
+→ returns project info + list of document entries (title, status, file_name)
+→ frontend renders document list with remove buttons
+→ document that was deleted from library shows as "文档已删除"
+
+User removes document from project
+→ frontend DELETE /api/projects/{project_id}/documents/{document_id}
+→ ProjectRepository removes document_id from project.document_ids list
+→ document itself NOT deleted from library
+→ frontend updates UI to reflect removal
 ```
 
 ### Deep Reading Report UI Flow (Phase 3-C)
@@ -904,6 +946,22 @@ Preferred future direction:
 
 **Decision:** Do not block Phase 4-B on these limitations. Do not implement hard context gates or Ask v2 in the MVP. Continue to Phase 4-B: Project creation and document archive loop.
 
+- **Phase 4-B Project Library (2026-05-12): Implemented.**
+- **Projects persisted as JSON** under `<data_dir>/projects/<project_id>/project.json` — same pattern as document persistence.
+- **Document-project relation idempotent** — adding the same document twice returns `{added: false, status: "already_present"}` with no duplicate.
+- **Document removal from project does NOT delete the document** — only removes the document_id from project.document_ids list.
+- **Deleted documents** shown as "文档已删除" in project detail to handle dangling references gracefully.
+- **No archive suggestion** implemented in this task — explicitly excluded per Phase 4-B guardrails.
+- **No project-level Q&A or project-level RAG** — Ask This Paper remains single-document only.
+- **No automatic write actions** — only explicit user-triggered add/remove.
+
+- **Phase 4-B.1 UX Polish (2026-05-12): Implemented.**
+- **Add-to-Project**: Replaced `<select>` dropdown with clickable project card list; state messages include icons (✓/⚠/✗/⏳) and project name; no longer relies on color alone.
+- **Document detail layout**: Action area at top combines Add-to-Project + Quick Read button; Ask This Paper below reading report.
+- **Navigation context**: `DetailBackTo` type tracks library vs project origin; back button label context-aware ("← 文档库" vs "← 返回项目"); green project badge when entering from project.
+- **Project doc rows**: Explicit green "查看" button per document; deleted docs hide "查看".
+- **No backend changes**: Pure frontend UX polish.
+
 ### Phase 4-B Guardrails
 
 Phase 4-B scope is strictly:
@@ -964,3 +1022,5 @@ Phase 4-B must **not**:
 | 2026-05-12 | Phase 3-C frontend report display | ReadingReport component (PetNarrationCard, QuickInsightCards, FullReportAccordion, ConfidenceBadge, EvidenceDrawer, DeveloperTracePanel), TypeScript types + API client methods (readDocument, getDocumentReport), integrated into DocumentDetailPage, backend validation for empty provider fields (provider_config_missing), API client test expanded | backend 92/92, frontend 14/14 (11 client + 3 pet state), tsc clean | Phase 3-D frontend/manual acceptance and developer trace hardening; Phase 4 Ask This Paper only after Phase 3 total acceptance |
 | 2026-05-12 | Phase 3 closeout review | Manual acceptance PASS on multiple papers; provider-empty 500 risk confirmed fixed; docs updated (ROADMAP.md Phase 3 exit gate passed, PROJECT_MAP.md acceptance recorded); git hygiene clean; all tests pass (backend 92/92, frontend 14/14, tsc clean) | Phase 3 accepted; Phase 4 branch ready | ReadingReport.tsx (~530 lines) and reading_report_service.py (~518 lines) are over threshold — extract sub-components/modules in future cleanup; no dedicated test for empty-provider guard; LLM prompt tuning deferred |
 | 2026-05-12 | Phase 4-A Ask This Paper | Backend: schema (ask_this_paper.py), service (ask_this_paper_service.py), API router (api/ask.py), registered in main.py. Frontend: TypeScript types + askDocument method in client.ts, AskThisPaperChat component with question input, answer/evidence/insufficient/error states, integrated into DocumentDetailPage. Tests: 18 new backend tests, 2 new frontend test cases. All tests pass (backend 110/110, frontend 16/16, tsc clean). | Lexical retrieval only (keyword overlap); no vector DB; single-document boundary enforced; evidence validation removes bogus IDs; insufficient_evidence downgrade for unanswerable questions. | Lexical retrieval may miss semantically relevant chunks; LLM prompt not broadly tuned; no streaming for answer generation; no chat history/multi-turn conversation. |
+| 2026-05-12 | Phase 4-B Project Library | Backend: schema (project.py), repository (project_repo.py), service (project_service.py), API router (api/projects.py with 5 endpoints), registered in main.py. Frontend: TypeScript types + 5 project API methods in client.ts, ProjectListPage (list + create), ProjectDetailPage (info + documents + remove), "Add to Project" section in DocumentDetailPage, HomePetPage project button, App.tsx routing. Tests: 18 new backend tests, 2 new frontend test cases. All tests pass (backend 128/128, frontend 18/18, tsc clean). | JSON persistence for projects (same pattern as documents); idempotent document-project add; document removal from project does NOT delete document; deleted documents shown as "文档已删除" in project view. | No archive suggestion; no project-level Q&A; no project descriptions beyond plain text. |
+| 2026-05-12 | Phase 4-B.1 UX Polish | Frontend-only UX polish: replaced select with project card list in Add-to-Project (clearer selection, icon-based state messages); restructured DocumentDetailPage layout (action area near top, Ask This Paper near report); added navigation context (back label changes based on library vs project origin, project badge); project doc rows now have explicit "查看" button. No backend changes. Tests: backend 128/128 pass (untouched), frontend 18/18 pass, tsc clean. | Navigation context lost on page refresh (falls back to library). DocumentDetailPage ~425 lines within threshold. | Project card list may be less convenient with 20+ projects. |

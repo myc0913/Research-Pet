@@ -119,6 +119,147 @@ Phase 4-B: Project Library — project create/list/detail, add/remove document t
 
 ---
 
+## 2026-05-12 — Phase 4-B / Project Library
+
+### Goal
+Implement minimal project creation and document archive loop: project CRUD, add/remove document to/from project (idempotent relation), frontend project pages, tests.
+
+### Files Changed
+- `apps/backend/research_pet/schemas/project.py`: new — Project, ProjectCreate, ProjectDetail, ProjectAddDocument Pydantic models (44 lines).
+- `apps/backend/research_pet/repositories/project_repo.py`: new — JSON persistence for projects and project-document relations (98 lines).
+- `apps/backend/research_pet/services/project_service.py`: new — project CRUD, idempotent add, no-delete-on-remove, document validation (107 lines).
+- `apps/backend/research_pet/api/projects.py`: new — POST/GET projects, POST/DELETE document-project relations (78 lines).
+- `apps/backend/research_pet/main.py`: edit — registered projects router.
+- `apps/backend/tests/test_project_library.py`: new — 18 tests covering CRUD, idempotent add, remove, cross-document validation, multiple documents, validation (198 lines).
+- `apps/desktop/src/api/client.ts`: edit — added Project, ProjectDetailResponse, ProjectListResponse, AddDocumentToProjectResponse, RemoveDocumentFromProjectResponse types + 5 project methods (createProject, listProjects, getProject, addDocumentToProject, removeDocumentFromProject).
+- `apps/desktop/src/api/client.test.ts`: edit — added 2 tests for project methods + URL construction (total 15 tests).
+- `apps/desktop/src/pages/ProjectListPage.tsx`: new — project list with create form, empty/loading/error states (175 lines).
+- `apps/desktop/src/pages/ProjectDetailPage.tsx`: new — project info, document list with remove buttons, deleted-document handling (195 lines).
+- `apps/desktop/src/pages/HomePetPage.tsx`: edit — added `onEnterProjects` prop + "项目" button next to settings.
+- `apps/desktop/src/pages/DocumentDetailPage.tsx`: edit — added "Add to Project" section with project dropdown, loading/success/duplicate/error states.
+- `apps/desktop/src/App.tsx`: edit — added project routes (projects list, project detail) and `onEnterProjects` wiring.
+- `PROJECT_MAP.md`: Phase 4-B completed scope, module maps, API surface, data flow, known limitations, update log.
+- `CHANGELOG_AGENT.md`: this entry.
+
+### Design Decisions
+- **JSON persistence for projects**: Same pattern as documents — `<data_dir>/projects/<project_id>/project.json`. Simple, inspectable, easy to migrate to SQLite later.
+- **Document IDs stored inline**: `Project.document_ids` is a list of strings on the project record. No separate join table. Simple for MVP scale (tens of documents per project).
+- **Idempotent add**: `add_document_to_project` checks if document_id already in project.document_ids before appending. Returns `{added: false, status: "already_present"}` instead of error.
+- **No-delete-on-remove**: `remove_document_from_project` only removes the document_id from the project's list. The document and its chunks/summaries/reports are untouched.
+- **Dangling document references**: If a document has been deleted from the library, its entry in project detail shows as "文档已删除" with `status: "unknown"` instead of crashing.
+- **Document validation**: Adding a non-existent document_id returns 400 with "文档未找到". Adding to non-existent project returns 404.
+- **Separate ProjectService from DocumentService**: ProjectService takes both ProjectRepository and DocumentRepository; validates document existence via DocumentRepository without calling DocumentService methods.
+
+### API Contract
+```
+POST /api/projects {name: string, description?: string} → Project
+GET  /api/projects → {projects: Project[]}
+GET  /api/projects/{project_id} → {project: Project, documents: ProjectDocumentEntry[]}
+POST /api/projects/{project_id}/documents {document_id: string} → {added, status, message}
+DELETE /api/projects/{project_id}/documents/{document_id} → {project_id, document_id, removed}
+```
+
+### Frontend UI
+- **Home page**: New "项目" button between "进入文档库" and "AI 服务配置".
+- **ProjectListPage**: Create form at top (name + description), project list with name, description, document count, created date. Empty state: "还没有项目。在上面创建一个吧！".
+- **ProjectDetailPage**: Project info (description, document count, created), document list with remove buttons. Each document row shows title (clickable to open), status badge, and remove button. Deleted documents shown with muted text.
+- **DocumentDetailPage**: New "Add to Project" section at bottom with project selector dropdown + add button. Four states: idle, loading ("..."), success (green "已添加到项目"), duplicate (amber "该文档已在项目中"), error (red message).
+
+### Tests Run
+- Backend: `python -m pytest tests/ -q` → 128 passed (110 existing + 18 new) in 7.33s.
+- Frontend: `npx vitest --run` → 18 passed (16 existing + 2 new) in 1.11s.
+- TypeScript: `npx tsc --noEmit` → clean.
+
+### Not Run / Failed
+- Manual smoke: not run (requires GUI + backend startup). Manual acceptance flow documented below.
+- Tauri cargo check: not run (blocked by sandbox access denied — no Rust changes).
+
+### Manual Acceptance Steps
+1. Start backend and frontend.
+2. Open app, click "项目" on home page.
+3. Create a project, e.g. "RL Sailing".
+4. Go to document library, open a parsed document.
+5. Scroll to "Add to Project" section, select the project, click "添加".
+6. Go back to project list, open the project — confirm the document appears.
+7. Return to the document detail, add the same document to the same project again — confirm "该文档已在项目中" (duplicate) message.
+8. On the project detail page, click "移除" on a document — confirm it disappears.
+9. Go back to document library, open the document — confirm it still exists (not deleted).
+10. Confirm no Ask v2, project-level Q&A, archive suggestion, Skill, MCP, or knowledge graph appeared.
+
+### Known Risks
+- No archive suggestion implemented (explicitly excluded per Phase 4-B guardrails).
+- No project-level Q&A or project-level RAG.
+- Project descriptions are plain text only — no rich formatting.
+- Dangling document references handled gracefully ("文档已删除") but not cleaned up automatically.
+- JSON persistence for projects uses same pattern as documents — acceptable for MVP, needs SQLite migration for production scale.
+- ProjectListPage (175 lines) and ProjectDetailPage (195 lines) are within file size limits.
+
+### Explicit Non-Goals Not Implemented
+- No archive suggestion or automatic archiving.
+- No project-level Q&A, chat, or synthesis.
+- No project-level RAG or global library search.
+- No automatic write actions beyond explicit add/remove.
+- No MCP, Skill, Agent scheduler, or workflow engine.
+- No knowledge graph.
+
+### Next Step
+Phase 5: Pet Experience and Internal MVP — basic pet animations/states, onboarding flow, reading progress state expression, friendly error system, feedback entry, Windows installer smoke.
+
+---
+
+## 2026-05-12 — Phase 4-B.1 / Project and Document UX Polish
+
+### Goal
+Polish the Phase 4-B user experience: improve Add-to-Project clarity, restructure document detail page layout, add project-to-document navigation context, and improve project document row interactions. Backend untouched.
+
+### Files Changed
+- `apps/desktop/src/App.tsx`: edit — added `DetailBackTo` type, context-aware navigation for document detail page (from library vs from project), `onOpenDocument` now passes project name.
+- `apps/desktop/src/pages/DocumentDetailPage.tsx`: edit — added `backTo` prop for context-aware back label and project badge; moved Add-to-Project to top action area with project card list (replaces select dropdown); added "快速阅读" quick-summarize button in action area; state messages now include project name and icon indicators (✓/⚠/✗/⏳); layout: header → action area → metadata → text preview → summarize → report → Ask This Paper.
+- `apps/desktop/src/pages/ProjectDetailPage.tsx`: edit — `onOpenDocument` now passes project name; document rows now have explicit "查看" green button; document title displayed as text (not button); deleted-document rows hide "查看" button.
+- `PROJECT_MAP.md`: Phase 4-B.1 UX polish notes.
+- `CHANGELOG_AGENT.md`: this entry.
+
+### UX Decisions
+- **Add-to-Project**: Replaced dark-on-dark `<select>` dropdown with a clickable project card list. Each project is a full-width button showing project name + document count. Selected/added project gets green highlight border. State messages include explicit icons: ✓ (success), ⚠ (duplicate), ✗ (error), ⏳ (loading). Success/duplicate message now includes the project name.
+- **Document detail layout**: New action area near the top combines "加入项目" (Add to Project) and "快速阅读" (Quick Summarize) side by side. Add-to-Project no longer requires scrolling to bottom. Ask This Paper remains after the reading report (not buried).
+- **Navigation context**: `DetailBackTo` type tracks whether the document was opened from library or from a project. Back button label is context-aware: "← 文档库" from library, "← 返回项目" from project. A green badge "来自项目：<projectName>" appears below the header when entering from a project.
+- **Project document rows**: Document title is now plain text (not underlined link). Explicit green "查看" button next to each document. "移除" button unchanged.
+- **No backend changes**: All changes are frontend-only.
+
+### Tests Run
+- Frontend: `npx vitest --run` → 18 passed (unchanged — no new tests needed, UX-only changes).
+- TypeScript: `npx tsc --noEmit` → clean.
+- Backend: `python -m pytest tests/ -q` → 128 passed (confirmed no regressions, backend untouched).
+
+### Not Run / Failed
+- Manual smoke: not run (requires GUI). Manual acceptance steps documented below.
+- Tauri cargo check: not run (blocked by sandbox — no Rust changes).
+
+### Manual Acceptance Steps
+1. Start backend + frontend.
+2. Open document library → open a parsed doc → confirm back button says "← 文档库".
+3. Confirm "加入项目" area is visible near the top (no scrolling needed).
+4. Click a project card to add — confirm green ✓ success with project name.
+5. Click the same project again — confirm amber ⚠ duplicate message.
+6. Confirm "快速阅读" button is available in the action area.
+7. Scroll down — confirm Ask This Paper is below the report area.
+8. Go to project detail page → click "查看" on a document.
+9. Confirm back button says "← 返回项目" and a green "来自项目：..." badge appears.
+10. Click back → confirm returns to the project detail page.
+11. Remove the document from project → confirm it disappears.
+12. Confirm document still exists in library.
+13. Confirm no archive suggestion, project Q&A, Ask v2, or out-of-scope features.
+
+### Known Risks
+- Navigation context (`backTo`) is stored in React state only — lost on page refresh. Fallback is library, which is safe.
+- DocumentDetailPage is ~425 lines — within 500-line threshold but approaching it.
+- Project card list may be less convenient with 20+ projects (MVP scale is tens, not hundreds).
+
+### Next Step
+Phase 5: Pet Experience and Internal MVP.
+
+---
+
 ## 2026-05-12 — Phase 4-A Manual Review / Follow-up Boundary (docs only)
 
 ### Goal
