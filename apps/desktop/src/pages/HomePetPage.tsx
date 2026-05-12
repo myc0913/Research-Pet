@@ -3,6 +3,7 @@ import { apiClient } from "../api/client";
 import { PetPlaceholder } from "../components/PetPlaceholder";
 import { getBackendStatusMood, type PetState } from "../features/pet/PetState";
 import { APP_CONFIG } from "../config/app";
+import { getPersonaCopywritingPack } from "../features/pet/copywriting";
 
 type Status = "checking" | "live" | "ready" | "error";
 
@@ -13,10 +14,11 @@ interface HomePetPageProps {
 }
 
 export function HomePetPage({ onEnterLibrary, onEnterSettings, onEnterProjects }: HomePetPageProps) {
+  const copy = getPersonaCopywritingPack();
   const [status, setStatus] = useState<Status>("checking");
   const [petState, setPetState] = useState<PetState>({
     mood: "loading",
-    message: "咕咕正在连接后端...",
+    message: copy.loadingMessage,
   });
 
   useEffect(() => {
@@ -76,7 +78,7 @@ export function HomePetPage({ onEnterLibrary, onEnterSettings, onEnterProjects }
         {APP_CONFIG.displayName}
       </h1>
       <p style={{ color: "#5a6f85", marginBottom: "2rem" }}>
-        你的科研小伙伴
+        {copy.tagline}
       </p>
 
       <PetPlaceholder

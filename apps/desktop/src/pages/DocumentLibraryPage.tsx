@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { apiClient, type DocumentListItem } from "../api/client";
+import { getPersonaCopywritingPack } from "../features/pet/copywriting";
 
 interface Props {
   onSelectDocument: (id: string) => void;
@@ -7,6 +8,7 @@ interface Props {
 }
 
 export function DocumentLibraryPage({ onSelectDocument, onBackToHome }: Props) {
+  const copy = getPersonaCopywritingPack();
   const [documents, setDocuments] = useState<DocumentListItem[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [errorMessage, setErrorMessage] = useState("");
@@ -98,7 +100,7 @@ export function DocumentLibraryPage({ onSelectDocument, onBackToHome }: Props) {
       {status === "error" && (
         <div style={{ textAlign: "center", padding: "3rem 1rem" }}>
           <div style={{ fontSize: "3rem", marginBottom: "1rem" }}>🐧</div>
-          <p style={{ color: "#d9534f", marginBottom: "0.5rem" }}>咕咕连不上后端了...</p>
+          <p style={{ color: "#d9534f", marginBottom: "0.5rem" }}>{copy.assistantName}连不上后端了...</p>
           <p style={{ color: "#6b7f95", fontSize: "0.85rem", marginBottom: "1rem" }}>
             {errorMessage}
           </p>
@@ -112,7 +114,7 @@ export function DocumentLibraryPage({ onSelectDocument, onBackToHome }: Props) {
       {status === "loading" && (
         <div style={{ textAlign: "center", padding: "3rem 1rem" }}>
           <div style={{ fontSize: "3rem", animation: "bounce 1s infinite" }}>🐧</div>
-          <p style={{ color: "#6b7f95" }}>咕咕正在获取文档列表...</p>
+          <p style={{ color: "#6b7f95" }}>{copy.loadingMessage}</p>
         </div>
       )}
 

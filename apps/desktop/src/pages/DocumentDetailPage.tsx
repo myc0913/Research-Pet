@@ -4,6 +4,7 @@ import { getSecureKeyValue } from "../api/secureKeyStore";
 import { ReadingReport } from "../components/ReadingReport";
 import { AskThisPaperChat } from "../components/AskThisPaperChat";
 import { ArchiveSuggestion } from "../components/ArchiveSuggestion";
+import { getPersonaCopywritingPack } from "../features/pet/copywriting";
 
 type DetailBackTo =
   | { kind: "library" }
@@ -17,6 +18,7 @@ interface Props {
 }
 
 export function DocumentDetailPage({ documentId, backTo, onBack, onGoToSettings }: Props) {
+  const copy = getPersonaCopywritingPack();
   const [doc, setDoc] = useState<DocumentDetailResponse | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [errorMessage, setErrorMessage] = useState("");
@@ -174,7 +176,7 @@ export function DocumentDetailPage({ documentId, backTo, onBack, onGoToSettings 
     return (
       <div style={{ textAlign: "center", padding: "3rem" }}>
         <div style={{ fontSize: "3rem", animation: "bounce 1s infinite" }}>🐧</div>
-        <p style={{ color: "#6b7f95" }}>咕咕正在加载文档...</p>
+        <p style={{ color: "#6b7f95" }}>{copy.loadingMessage}</p>
       </div>
     );
   }
@@ -310,7 +312,7 @@ export function DocumentDetailPage({ documentId, backTo, onBack, onGoToSettings 
                 快速阅读
               </div>
               <button onClick={handleSummarize} style={summarizeButtonSmallStyle}>
-                📖 让咕咕快速读一下
+                📖 {copy.quickReadActionName}
               </button>
             </div>
           )}
@@ -432,7 +434,7 @@ export function DocumentDetailPage({ documentId, backTo, onBack, onGoToSettings 
               textAlign: "center",
             }}>
               <div style={{ fontSize: "2rem", animation: "bounce 1s infinite" }}>🐧</div>
-              <p style={{ color: "#6b7f95", marginTop: "0.5rem" }}>咕咕正在阅读中，请稍候...</p>
+              <p style={{ color: "#6b7f95", marginTop: "0.5rem" }}>{copy.readingMessage}</p>
             </div>
           )}
 

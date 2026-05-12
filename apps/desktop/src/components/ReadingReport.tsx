@@ -8,6 +8,7 @@ import {
   type ConfidenceLabel,
 } from "../api/client";
 import { getSecureKeyValue } from "../api/secureKeyStore";
+import { getPersonaCopywritingPack } from "../features/pet/copywriting";
 
 interface Props {
   documentId: string;
@@ -28,6 +29,7 @@ type ReportUIStatus =
   | "error";
 
 export function ReadingReport({ documentId, defaultProfile, hasKey, onGoToSettings, onReportLoaded }: Props) {
+  const copy = getPersonaCopywritingPack();
   const [report, setReport] = useState<ResearchReadingReport | null>(null);
   const [uiStatus, setUiStatus] = useState<ReportUIStatus>("loading-existing");
   const [errorMessage, setErrorMessage] = useState("");
@@ -146,7 +148,7 @@ export function ReadingReport({ documentId, defaultProfile, hasKey, onGoToSettin
       <ReportCard>
         <div style={{ textAlign: "center", padding: "1rem" }}>
           <div style={{ fontSize: "2rem" }}>🐧</div>
-          <p style={hintText}>咕咕正在查找已有报告...</p>
+          <p style={hintText}>{copy.loadingMessage}</p>
         </div>
       </ReportCard>
     );
@@ -173,7 +175,7 @@ export function ReadingReport({ documentId, defaultProfile, hasKey, onGoToSettin
           </div>
         )}
         <button onClick={handleGenerate} style={actionButtonStyle}>
-          📖 让咕咕深度阅读
+          📖 {copy.deepReadActionName}
         </button>
       </ReportCard>
     );
@@ -187,7 +189,7 @@ export function ReadingReport({ documentId, defaultProfile, hasKey, onGoToSettin
         <div style={{ textAlign: "center", padding: "2rem" }}>
           <div style={{ fontSize: "3rem", animation: "bounce 1s infinite" }}>🐧</div>
           <p style={{ color: "#a0b4c8", marginTop: "0.75rem", fontSize: "1rem" }}>
-            咕咕正在仔细阅读中，请稍候...
+            {copy.readingMessage}
           </p>
           <p style={{ color: "#6b7f95", fontSize: "0.8rem", marginTop: "0.5rem" }}>
             深度阅读需要仔细分析全文证据，可能需要较长时间。
@@ -220,7 +222,7 @@ export function ReadingReport({ documentId, defaultProfile, hasKey, onGoToSettin
     return (
       <ReportCard>
         <h3 style={sectionTitle}>📖 深度阅读报告</h3>
-        <ErrorBox message={errorMessage || "咕咕无法生成完整的阅读报告。可能是文档内容不足或 AI 服务异常。请重试或检查文档解析状态。"} />
+        <ErrorBox message={errorMessage || `${copy.errorMessage} 可能是文档内容不足或 AI 服务异常。请重试或检查文档解析状态。`} />
         <div style={{ marginTop: "0.75rem", display: "flex", gap: "0.5rem" }}>
           <button onClick={handleGenerate} style={actionButtonStyle}>
             重试
@@ -313,6 +315,7 @@ function PetNarrationCard({ text, confidenceOverview }: {
   text: string;
   confidenceOverview: Record<string, unknown>;
 }) {
+  const copy = getPersonaCopywritingPack();
   const overview = confidenceOverview as {
     total_claims?: number;
     visible_claims?: number;
@@ -336,7 +339,7 @@ function PetNarrationCard({ text, confidenceOverview }: {
     }}>
       <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
         <span style={{ fontSize: "1.2rem" }}>🐧</span>
-        <span style={{ color: "#5cb85c", fontWeight: 600, fontSize: "0.9rem" }}>咕咕说</span>
+        <span style={{ color: "#5cb85c", fontWeight: 600, fontSize: "0.9rem" }}>{copy.assistantName}说</span>
       </div>
       <p style={{ color: "#c8d6e5", fontSize: "0.9rem", lineHeight: 1.7, margin: 0 }}>
         {text}
@@ -654,6 +657,7 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 function ErrorBox({ message }: { message: string }) {
+  const copy = getPersonaCopywritingPack();
   const isProviderError = message.includes("API Key") || message.includes("API key")
     || message.includes("认证") || message.includes("auth")
     || message.includes("服务商") || message.includes("Provider")
@@ -667,7 +671,7 @@ function ErrorBox({ message }: { message: string }) {
       padding: "0.75rem 1rem",
     }}>
       <p style={{ color: "#d9534f", fontSize: "0.85rem", margin: 0, lineHeight: 1.6 }}>
-        {isProviderError ? "咕咕的大脑还没有配置好，先去设置里检查 Provider。" : message}
+        {isProviderError ? `${copy.assistantName}的大脑还没有配置好，先去设置里检查 Provider。` : message}
       </p>
     </div>
   );

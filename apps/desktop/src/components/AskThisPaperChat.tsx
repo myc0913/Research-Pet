@@ -7,6 +7,7 @@ import {
   type ProviderProfile,
 } from "../api/client";
 import { getSecureKeyValue } from "../api/secureKeyStore";
+import { getPersonaCopywritingPack } from "../features/pet/copywriting";
 
 interface Props {
   documentId: string;
@@ -28,6 +29,7 @@ export function AskThisPaperChat({
   hasKey,
   onGoToSettings,
 }: Props) {
+  const copy = getPersonaCopywritingPack();
   const [question, setQuestion] = useState("");
   const [state, setState] = useState<ChatState>({ kind: "idle" });
 
@@ -144,7 +146,7 @@ export function AskThisPaperChat({
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="输入你的问题，咕咕会从论文中寻找答案…"
+              placeholder={`输入你的问题，${copy.assistantName}会从论文中寻找答案…`}
               disabled={state.kind === "loading"}
               style={{
                 flex: 1,
@@ -198,7 +200,7 @@ export function AskThisPaperChat({
             🐧
           </div>
           <p style={{ color: "#6b7f95", marginTop: "0.5rem" }}>
-            咕咕正在论文中寻找答案…
+            {copy.thinkingMessage}
           </p>
         </div>
       )}

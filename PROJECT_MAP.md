@@ -7,11 +7,11 @@
 
 | Field | Value |
 |---|---|
-| Current Phase | Phase 5 — Pet Persona System + User Connection + Internal MVP (documentation alignment in progress) |
-| Current Milestone | Phase 5-A: Pet Persona Contract & Layout Stabilization (documentation-defined, coding not started) |
+| Current Phase | Phase 5 — Pet Persona System + User Connection + Internal MVP |
+| Current Milestone | Phase 5-A0: Frontend Persona Contract & Copywriting Resolver (completed) |
 | Last Updated | 2026-05-12 |
-| Last Task | Phase 5 documentation alignment: upgraded Phase 5 from "pet animations" to "Pet Persona System + Task Feedback + Onboarding + Internal MVP Packaging" |
-| Current Risk Level | Low: Phase 0–4 complete and stable; Phase 5 documentation ready, coding not started |
+| Last Task | Phase 5-A0: frontend persona types, copywriting resolver, two built-in personas, UI label/message replacement |
+| Current Risk Level | Low: Phase 0–4 complete; Phase 5-A0 frontend contract in place; 5-A1 persona persistence pending |
 
 ## 1. Product Boundary Snapshot
 
@@ -177,9 +177,10 @@ Update this section after scaffolding.
 | secure key store | `apps/desktop/src/api/secureKeyStore.ts` | Tauri keyring invoke wrapper with dev fallback | secret storage in localStorage | done |
 | stores | `apps/desktop/src/stores/` | shared UI state | direct file operations | future |
 | reading report | `apps/desktop/src/components/ReadingReport.tsx` | deep reading report display, claim/evidence UI, confidence badges, dev trace panel | backend data manipulation | done |
-| pet persona config | `apps/desktop/src/config/persona.ts` | persona type definitions, default copywriting, tone presets | research logic | planned (Phase 5-A) |
+| pet persona types | `apps/desktop/src/features/pet/personaTypes.ts` | PetPersona, PetCopywritingPack, PetSkin TypeScript interfaces | research logic | done (Phase 5-A0) |
+| pet copywriting | `apps/desktop/src/features/pet/copywriting.ts` | two built-in personas (cute gugu + professional/minimal), copywriting resolver, persona switching | backend assumptions | done (Phase 5-A0) |
+| pet persona config | `apps/desktop/src/config/persona.ts` | persona type definitions, default copywriting, tone presets | research logic | superseded by features/pet/personaTypes.ts + copywriting.ts |
 | pet state display | `apps/desktop/src/features/pet/PetStateDisplay.tsx` | pet visual state/message from task feedback | provider logic | planned (Phase 5-B) |
-| pet copywriting | `apps/desktop/src/features/pet/petCopywriting.ts` | persona-driven string resolution for all UI labels | backend assumptions | planned (Phase 5-A) |
 | onboarding flow | `apps/desktop/src/pages/OnboardingPage.tsx` | first-run welcome, persona selection, provider guidance, first import guide | backend assumptions | planned (Phase 5-C) |
 
 ## 5. Tauri Module Map
@@ -464,15 +465,31 @@ User opens document detail page
 → Already archived → "已在相关项目中" message
 ```
 
-### Persona System Flow (Phase 5-A)
+### Persona System Flow (Phase 5-A0 implemented)
 
 ```text
 App startup
-→ PersonaService loads active persona config from <data_dir>/config/persona.json
-→ PetCopywritingPack resolved (labels, messages, tone)
-→ Frontend PetStateDisplay uses persona-driven copywriting for all task messages
-→ All UI labels (action names, status messages, error hints) routed through copywriting pack
+→ Frontend modules import getPersonaCopywritingPack() / getActivePersona() from features/pet/copywriting.ts
+→ Two built-in personas: gugu-default (cute penguin, "咕咕") and professional-minimal ("科研助手")
+→ All UI labels (action names, loading/reading/thinking/error messages) routed through copywriting pack
+→ Persona persistence deferred to Phase 5-A1 (currently frontend-only default selector)
 → Changing persona updates presentation only — scientific claims, evidence rules, provider behavior unchanged
+
+Phase 5-A0 scope (implemented):
+  - personaTypes.ts: PetPersona, PetCopywritingPack, PetSkin TypeScript interfaces
+  - copywriting.ts: two built-in personas + resolver functions (getActivePersona, setActivePersona,
+    getPersonaCopywritingPack, resolvePetCopy, getPersonaSkin, listPersonas)
+  - UI strings converted: PetPlaceholder, HomePetPage, DocumentDetailPage, ReadingReport,
+    AskThisPaperChat, ArchiveSuggestion, DocumentLibraryPage, ProjectDetailPage, ProjectListPage
+  - Tests: 20 copywriting tests covering default persona, professional persona, fallback, skin, boundary
+
+Phase 5-A0 intentionally NOT done:
+  - No backend persona API or persistence
+  - No persona selection UI (setActivePersona is programmatic only for now)
+  - No PetStateDisplay component (deferred to Phase 5-B)
+  - No PetState.ts messages migrated (backend status messages remain hardcoded for now)
+  - No PetSkin visual rendering beyond existing emoji/CSS placeholders
+  - No reading/evidence/provider/retrieval/archive logic changes
 ```
 
 ### Pet State & Task Feedback Flow (Phase 5-B)
@@ -1361,3 +1378,4 @@ Phase 4-B must **not**:
 | 2026-05-12 | Phase 4-C Lightweight Archive Suggestion | Backend: schema (archive_suggestion.py), service (archive_suggestion_service.py) with deterministic keyword overlap + substring matching scoring, API endpoint (GET /api/documents/{id}/archive-suggestions), registered in main.py. Frontend: types + getArchiveSuggestions in client.ts, ArchiveSuggestion component with all states (loading/no_projects/no_signal/already_archived/suggested/error/failed), accept/dismiss actions, integrated into DocumentDetailPage. Tests: 14 new backend tests, 2 new frontend test cases. All tests pass (backend 142/142, frontend 20/20, tsc clean). | Scoring is heuristic keyword overlap — may be weak for vague projects/documents; suggestions not persisted; dismiss is client-side only. | No automatic archive; no project-level Q&A/RAG; no Ask v2; no token optimization; no Skill/MCP/scheduler/knowledge graph. |
 | 2026-05-12 | Phase 4-C.1 Hotfix | Backend: added chunk text fallback (first 5 chunks) as signal source, expanded summary/report signal extraction (key_contributions, limitations, claim text), diagnostics field (signal_sources, token counts, sources_used, project_count), no_signal_reason differentiation (document_has_no_signals vs no_overlap), fixed misleading messages. Frontend: ArchiveSuggestion accepts refreshKey prop, DocumentDetailPage bumps refresh key after quick read success + deep report loaded via new ReadingReport onReportLoaded callback. Tests: 8 new test cases (summary/report signal extraction, chunk fallback, no_signal differentiation, diagnostics). All tests pass (backend 150/150, frontend 20/20, tsc clean). | Heuristic matching remains non-semantic; DeepSeek provider JSON/quick-read runtime crash recorded as separate risk not fixed here. |
 | 2026-05-12 | Phase 5 Documentation Alignment | Documentation-only update: upgraded Phase 5 from "pet animations" to "Pet Persona System + Task Feedback + Onboarding + Internal MVP Packaging". Added Pet Persona design contract (PetPersona/PetCopywritingPack/PetSkin schemas), Phase 5-A/B/C/D breakdown, persona layout stabilization rules, task feedback state mapping, onboarding flow, IP/inspiration boundary, anti-drift rules, and coding task prompt templates. Updated PROJECT_MAP.md, ROADMAP.md, PROJECT_BASELINE.md, ARCHITECTURE.md, CHANGELOG_AGENT.md. No code changes. | Not run (documentation only). | Phase 5 coding not started. |
+| 2026-05-12 | Phase 5-A0 Frontend Persona Contract | Frontend: personaTypes.ts (PetPersona, PetCopywritingPack, PetSkin TypeScript interfaces), copywriting.ts (two built-in personas — gugu-default cute penguin + professional-minimal, resolver functions), copywriting.test.ts (20 tests). UI labels/messages replaced in PetPlaceholder, HomePetPage, DocumentDetailPage, ReadingReport, AskThisPaperChat, ArchiveSuggestion, DocumentLibraryPage, ProjectDetailPage, ProjectListPage. No backend changes. No persona persistence (deferred to 5-A1). | Frontend 40/40 (20 new + 17 client + 3 pet state), tsc clean, vite build ok, git diff --check clean. | Persona selecting only programmatic (setActivePersona); no UI selector yet; no PetState.ts message migration; no PetSkin visual rendering beyond existing placeholders; Phase 5-A1 persona persistence + selector next. |

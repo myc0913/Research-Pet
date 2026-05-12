@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiClient, type Project } from "../api/client";
+import { getPersonaCopywritingPack } from "../features/pet/copywriting";
 
 interface Props {
   onOpenProject: (id: string) => void;
@@ -7,6 +8,7 @@ interface Props {
 }
 
 export function ProjectListPage({ onOpenProject, onBack }: Props) {
+  const copy = getPersonaCopywritingPack();
   const [projects, setProjects] = useState<Project[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [errorMessage, setErrorMessage] = useState("");
@@ -133,7 +135,7 @@ export function ProjectListPage({ onOpenProject, onBack }: Props) {
       {status === "loading" && (
         <div style={{ textAlign: "center", padding: "2rem" }}>
           <div style={{ fontSize: "2rem", animation: "bounce 1s infinite" }}>🐧</div>
-          <p style={{ color: "#6b7f95" }}>咕咕正在加载项目...</p>
+          <p style={{ color: "#6b7f95" }}>{copy.loadingMessage}</p>
         </div>
       )}
 

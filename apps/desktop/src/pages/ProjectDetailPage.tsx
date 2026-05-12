@@ -4,6 +4,7 @@ import {
   type ProjectDetailResponse,
   type ProjectDocumentEntry,
 } from "../api/client";
+import { getPersonaCopywritingPack } from "../features/pet/copywriting";
 
 interface Props {
   projectId: string;
@@ -12,6 +13,7 @@ interface Props {
 }
 
 export function ProjectDetailPage({ projectId, onBack, onOpenDocument }: Props) {
+  const copy = getPersonaCopywritingPack();
   const [data, setData] = useState<ProjectDetailResponse | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [errorMessage, setErrorMessage] = useState("");
@@ -58,7 +60,7 @@ export function ProjectDetailPage({ projectId, onBack, onOpenDocument }: Props) 
     return (
       <div style={{ textAlign: "center", padding: "3rem" }}>
         <div style={{ fontSize: "3rem", animation: "bounce 1s infinite" }}>🐧</div>
-        <p style={{ color: "#6b7f95" }}>咕咕正在加载项目...</p>
+        <p style={{ color: "#6b7f95" }}>{copy.loadingMessage}</p>
       </div>
     );
   }

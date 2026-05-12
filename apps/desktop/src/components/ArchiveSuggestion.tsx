@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiClient, type ArchiveSuggestionItem, type ArchiveSuggestionResponse } from "../api/client";
+import { getPersonaCopywritingPack } from "../features/pet/copywriting";
 
 interface Props {
   documentId: string;
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export function ArchiveSuggestion({ documentId, refreshKey, onProjectAdded }: Props) {
+  const copy = getPersonaCopywritingPack();
   const [data, setData] = useState<ArchiveSuggestionResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -63,7 +65,7 @@ export function ArchiveSuggestion({ documentId, refreshKey, onProjectAdded }: Pr
   if (loading) {
     return (
       <div style={{ color: "#6b7f95", fontSize: "0.8rem", padding: "0.5rem 0" }}>
-        咕咕正在看看有没有合适的项目...
+        {copy.recommendingMessage}
       </div>
     );
   }
@@ -162,7 +164,7 @@ export function ArchiveSuggestion({ documentId, refreshKey, onProjectAdded }: Pr
       padding: "0.75rem 1rem",
     }}>
       <div style={{ color: "#a0b4c8", fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.5rem" }}>
-        咕咕建议归档
+        {copy.archiveSuggestionActionName}
       </div>
       <div style={{ color: "#6b7f95", fontSize: "0.75rem", marginBottom: "0.6rem" }}>
         基于标题和摘要的轻量判断，可能适合以下项目：

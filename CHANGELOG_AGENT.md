@@ -2,6 +2,103 @@
 
 > This file is a compressed memory log for Claude Code work. Update it after every task. Keep entries concise and factual.
 
+## 2026-05-12 — Phase 5-A0 / Frontend Persona Contract & Copywriting Resolver
+
+### Goal
+Create the minimal frontend foundation for persona-driven pet presentation and copywriting. Prove the app can represent multiple pet personas, resolve user-facing labels through a copywriting pack, and switch persona without affecting research behavior.
+
+### Files Changed
+- `apps/desktop/src/features/pet/personaTypes.ts`: new — PetPersona, PetCopywritingPack, PetSkin TypeScript interfaces (43 lines).
+- `apps/desktop/src/features/pet/copywriting.ts`: new — two built-in personas (gugu-default cute penguin + professional-minimal), copywriting resolver functions (getActivePersona, setActivePersona, getPersonaCopywritingPack, getPersonaSkin, resolvePetCopy, listPersonas), safe fallback to default (132 lines).
+- `apps/desktop/src/features/pet/copywriting.test.ts`: new — 20 tests covering default persona resolution, professional persona, unknown id fallback, task state messages completeness, persona boundary (presentation-only) validation (176 lines).
+- `apps/desktop/src/components/PetPlaceholder.tsx`: edit — replaced hardcoded emoji/label maps with persona-driven getPersonaSkin() + getPersonaCopywritingPack().
+- `apps/desktop/src/pages/HomePetPage.tsx`: edit — replaced hardcoded tagline and loading message with persona-driven copy.
+- `apps/desktop/src/pages/DocumentDetailPage.tsx`: edit — replaced "让咕咕快速读一下" and loading/reading messages with persona-driven copy.
+- `apps/desktop/src/components/ReadingReport.tsx`: edit — replaced "让咕咕深度阅读", "咕咕正在仔细阅读中", "咕咕说", error messages with persona-driven copy.
+- `apps/desktop/src/components/AskThisPaperChat.tsx`: edit — replaced question placeholder and loading "咕咕正在论文中寻找答案…" with persona-driven copy.
+- `apps/desktop/src/components/ArchiveSuggestion.tsx`: edit — replaced "咕咕正在看看有没有合适的项目..." and "咕咕建议归档" with persona-driven copy.
+- `apps/desktop/src/pages/DocumentLibraryPage.tsx`: edit — replaced loading/error messages with persona-driven copy.
+- `apps/desktop/src/pages/ProjectDetailPage.tsx`: edit — replaced loading message with persona-driven copy.
+- `apps/desktop/src/pages/ProjectListPage.tsx`: edit — replaced loading message with persona-driven copy.
+- `apps/desktop/src/config/app.ts`: edit — marked petName as deprecated, added reference to persona module.
+- `PROJECT_MAP.md`: updated Phase 5-A0 status, frontend module map, persona system flow, update log.
+- `CHANGELOG_AGENT.md`: this entry.
+
+### Design Decisions
+- **Frontend-only contract**: Persona types and resolver are pure TypeScript — no backend dependency, no API calls. Persistence deferred to Phase 5-A1.
+- **Two built-in personas**: gugu-default (cute penguin, tone "cute", "咕咕" assistant name) and professional-minimal ("科研助手", tone "minimal", concise academic labels). Both have full copywriting packs with all 17 message keys.
+- **Safe fallback**: Unknown persona ids always fall back to gugu-default. setActivePersona ignores unknown ids. getPersonaCopywritingPack/getPersonaSkin always return gugu defaults as last resort.
+- **Minimal state management**: No Zustand/Redux — just a module-level `activePersonaId` variable and simple resolver functions. Can be swapped to a store later without changing the public API.
+- **Persona boundary enforced**: Copywriting packs only contain labels, messages, and action names. No provider config, no evidence rules, no reading logic, no retrieval parameters. Switching persona changes UI strings only.
+- **Visual placeholders only**: gugu-emoji skin uses 🐧 emoji for all states; pro-minimal skin uses ●/◐/○/✕ CSS characters. No SVG/image assets, no animation runtime.
+- **Replace only low-risk strings**: Action labels, loading/reading/thinking/done/error messages, tagline, and pet placeholder text. Backend status messages in PetState.ts left as-is (deferred to Phase 5-B).
+- **No Broad UI rewrite**: Each page component only added one import + one `const copy = getPersonaCopywritingPack()` line, then replaced specific hardcoded strings with `copy.*` references.
+
+### Persona Contract
+```
+gugu-default:
+  assistantName: "咕咕"
+  tagline: "你的科研小伙伴"
+  quickReadActionName: "让咕咕快速读一下"
+  deepReadActionName: "让咕咕深度阅读"
+  askPaperActionName: "问问咕咕这篇论文"
+  archiveSuggestionActionName: "咕咕建议归档"
+  readingMessage: "咕咕正在阅读中，请稍候..."
+  thinkingMessage: "咕咕正在思考..."
+  doneMessage: "咕咕准备好了！"
+  errorMessage: "咕咕遇到问题了..."
+  (10 more state messages)
+
+professional-minimal:
+  assistantName: "科研助手"
+  tagline: "专注论文阅读"
+  quickReadActionName: "快速阅读"
+  deepReadActionName: "深度阅读"
+  askPaperActionName: "询问本文"
+  archiveSuggestionActionName: "归档建议"
+  readingMessage: "阅读中，请稍候..."
+  thinkingMessage: "分析中..."
+  doneMessage: "操作完成。"
+  errorMessage: "出现错误。"
+  (10 more state messages)
+```
+
+### Tests Run
+- Frontend: `npx vitest --run` → 40 passed (20 new copywriting + 17 client + 3 pet state) in 777ms.
+- TypeScript: `npx tsc --noEmit` → clean.
+- Vite build: `npx vite build` → successful (48 modules, 791ms).
+- Git: `git diff --check` → clean (no whitespace errors).
+
+### Not Run / Failed
+- Manual smoke: not run (requires GUI + backend startup). Persona switching tested via unit tests.
+- Tauri cargo check: not run (no Rust changes).
+- Backend tests: not run (no backend changes).
+
+### Explicit Non-Goals Intentionally Not Done
+- No backend persona API, schema, service, repository, or persistence (deferred to Phase 5-A1/5-B).
+- No persona selection UI (setActivePersona is programmatic only for now).
+- No PetStateDisplay component (deferred to Phase 5-B).
+- No PetState.ts backend status message migration (deferred to Phase 5-B).
+- No PetSkin visual rendering beyond existing emoji/CSS placeholders.
+- No reading/evidence/provider/retrieval/archive logic changes.
+- No marketplace, skin editor, Live2D/Rive/Lottie, cloud sync, pet leveling/coins/affection.
+- No reading/evidence/backend logic touched.
+- No package file or lock file changes.
+- No binary/image/generated assets.
+- No .idea or local environment file changes.
+
+### Remaining Risks
+- PetState.ts messages (backend status messages) still hardcoded with "咕咕" — not persona-driven yet.
+- Persona selection not user-facing — requires Phase 5-A1 UI.
+- Persona not persisted — resets to default on page refresh.
+- PetSkin interface defined but rendering uses simple emoji/CSS only.
+- Professional/minimal copywriting not reviewed by a real user — may be too terse or too academic.
+
+### Next Recommended Step
+Phase 5-A1: Persona selection UI (small dropdown or toggle) + localStorage persistence for active persona id. Keep scope tiny — no backend, no API, just localStorage read/write and a minimal UI selector.
+
+---
+
 ## 2026-05-12 — Phase 5 / Default Visual Baseline Patch (docs only, no code)
 
 ### Goal

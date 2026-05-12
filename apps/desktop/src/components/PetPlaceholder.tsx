@@ -1,3 +1,5 @@
+import { getPersonaCopywritingPack, getPersonaSkin } from "../features/pet/copywriting";
+
 interface PetPlaceholderProps {
   state: "idle" | "loading" | "happy" | "error";
   size?: number;
@@ -5,19 +7,17 @@ interface PetPlaceholderProps {
 }
 
 export function PetPlaceholder({ state, size = 160, message }: PetPlaceholderProps) {
-  const emojiMap: Record<string, string> = {
-    idle: "🐧",
-    loading: "🐧",
-    happy: "🐧",
-    error: "🐧",
-  };
+  const copy = getPersonaCopywritingPack();
+  const skin = getPersonaSkin();
 
   const labelMap: Record<string, string> = {
-    idle: "咕咕在等你...",
-    loading: "咕咕正在检查...",
-    happy: "咕咕准备好了！",
-    error: "咕咕遇到问题了...",
+    idle: copy.idleMessage,
+    loading: copy.loadingMessage,
+    happy: copy.doneMessage,
+    error: copy.errorMessage,
   };
+
+  const emojiMap = skin.stateAssetMap;
 
   return (
     <div style={{ textAlign: "center", padding: "2rem" }}>
@@ -30,10 +30,10 @@ export function PetPlaceholder({ state, size = 160, message }: PetPlaceholderPro
           animation: state === "loading" ? "bounce 1s infinite" : undefined,
         }}
       >
-        {emojiMap[state]}
+        {emojiMap[state] ?? "🐧"}
       </div>
       <p style={{ marginTop: "1rem", fontSize: "1.1rem", color: "#a0b4c8" }}>
-        {message ?? labelMap[state]}
+        {message ?? labelMap[state] ?? copy.idleMessage}
       </p>
     </div>
   );
