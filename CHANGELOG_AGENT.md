@@ -2,6 +2,86 @@
 
 > This file is a compressed memory log for Claude Code work. Update it after every task. Keep entries concise and factual.
 
+## 2026-05-13 — Phase 5-A Closeout / Documentation & Git Hygiene
+
+### Goal
+Close out Phase 5-A (Pet Persona Contract & Layout Stabilization) with documentation updates and git hygiene. No new functionality.
+
+### Phase 5-A Functional Completion
+Phase 5-A is functionally complete. The following sub-phases were implemented:
+
+| Sub-phase | Scope | Status |
+|---|---|---|
+| 5-A0 | Frontend Persona Contract & Copywriting Resolver | Implemented |
+| 5-A1 | Persona Selection UI & LocalStorage Persistence | Implemented |
+| 5-A2 | PetPanel Layout Stabilization | Implemented |
+| 5-A3 | Desktop Pet Shell — Two-Window Model | Implemented |
+| 5-A3.1 | Floating Pet UX Hardening | Implemented |
+| 5-A3.2 | Floating Pet Interaction Repair Audit | Implemented |
+| 5-A3.3 | Tray-Controlled Minimal Desktop Pet | Implemented |
+| 5-A3.4 | Double-click / Drag Arbitration for Mini Pet | Implemented |
+| 5-B0 | PetState Message Migration & Display Wrapper | Implemented |
+
+### Two-Surface Product Model
+Research Pet now uses a two-surface product model with four interaction layers:
+1. **Mini Floating Desktop Pet** — Tauri `pet` window: transparent, frameless, always-on-top, skipTaskbar, 160×180. Mascot body only. Draggable. Double-click opens/focuses main.
+2. **Main Research Workspace Window** — Tauri `main` window: 1024×720, resizable. Full research workspace.
+3. **System Tray Control Center** — Rust tray menu: Open Research Pet, Show Pet, Hide Pet, Exit. Application lifecycle control and hidden pet recovery.
+4. **In-app PetPanel** — React component (full/compact modes) for contextual pet within main window pages.
+
+### MiniPet is Mascot-Only
+- No persistent text labels, no large checkmark, no hover control buttons
+- Pet-body is the only interaction surface
+- Pointer arbitration: drag starts after movement threshold; two quiet clicks = double-click open
+- All application controls (open/show/hide/exit) live in the system tray
+
+### Manual Acceptance — 10/10 Passed
+```text
+ 1. Desktop shows only a clean pet body.                — PASS
+ 2. Pet can be dragged.                                  — PASS
+ 3. Double-click pet opens the main window.              — PASS
+ 4. Tray icon exists.                                    — PASS
+ 5. Tray right-click can open the main window.           — PASS
+ 6. Tray right-click can hide the pet.                   — PASS
+ 7. Hidden pet can be shown again from tray.             — PASS
+ 8. Tray right-click can exit and clean up process.      — PASS
+ 9. Closing main window leaves pet alive.                — PASS
+10. Pet does not create an extra taskbar icon.           — PASS
+```
+
+### Reserved Future Feature (Not Implemented)
+- Drag PDF onto desktop pet to import into document library — reserved, not implemented
+
+### Remaining Phase 5 Risks
+- Visual assets still placeholder-level (emoji/CSS only; no original SVG/pixel art)
+- Task-state visual feedback minimal (PetStateDisplay text only; no visual differentiation between states)
+- Onboarding not yet implemented (Phase 5-C deferred)
+- Packaged installer smoke not yet completed (Phase 5-D deferred)
+- Native drag/double-click only manually verified (no automated GUI test)
+- Professional persona copywriting not user-tested
+- ReadingReport.tsx ~530 lines, reading_report_service.py ~518 lines — over 500-line threshold
+
+### Files Changed
+- `PROJECT_MAP.md`: updated current status, added Phase 5-A functional acceptance record, two-surface product model, mini pet mascot-only design, 10 manual checks, reserved future feature, remaining risks, next recommended step, update log entry.
+- `ROADMAP.md`: updated Phase 5-A status with acceptance gate record and manual acceptance summary.
+- `CHANGELOG_AGENT.md`: this entry.
+
+### Design Decisions
+- This closeout is documentation-only — no source code, test, package, lock, asset, or config file changes.
+- The two-surface product model formalizes what was built across 5-A3 through 5-A3.4.
+- Mini pet mascot-only design is a deliberate UX constraint — the tray owns control, the pet owns presence.
+- Reserved features are explicitly marked as future work to prevent scope creep in subsequent phases.
+
+### Tests / Checks Run
+- `git status`: clean (working tree clean, nothing to commit).
+- `git diff --check`: clean (no whitespace errors).
+- No automated test suites were modified; this is a documentation-only closeout.
+
+### Next Recommended Step
+**Phase 5-B1 — Desktop Pet State Visual Feedback.** Differentiate mini pet visual per task state (emoji/CSS variation) using the existing PetStateDisplay state machine and PetCopywritingPack messages.
+
+---
+
 ## 2026-05-13 - Phase 5-A3.4 / Double-click and Drag Arbitration for Mini Pet
 
 ### Goal

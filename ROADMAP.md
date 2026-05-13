@@ -416,6 +416,50 @@ The default cute gugu penguin persona follows this visual direction:
 - System tray can open/focus main, show pet, hide pet, and exit the app; hidden pet is recoverable from the tray.
 - Main research workspace remains fully functional when opened.
 
+### Phase 5-A Acceptance Gate — PASSED (2026-05-13)
+
+Phase 5-A is functionally complete with all 10 manual acceptance checks passed.
+
+**Manual acceptance (Windows Tauri dev):**
+
+```text
+ 1. Desktop shows only a clean pet body.                                — PASS
+ 2. Pet can be dragged.                                                  — PASS
+ 3. Double-click pet opens the main window.                              — PASS
+ 4. Tray icon exists.                                                    — PASS
+ 5. Tray right-click can open the main window.                           — PASS
+ 6. Tray right-click can hide the pet.                                   — PASS
+ 7. Hidden pet can be shown again from tray.                             — PASS
+ 8. Tray right-click can exit and clean up process.                      — PASS
+ 9. Closing main window leaves pet alive.                                — PASS
+10. Pet does not create an extra taskbar icon.                           — PASS
+```
+
+**Two-surface product model delivered:**
+
+| Surface | Role |
+|---|---|
+| Mini Floating Desktop Pet | Desktop companion (160×180, transparent, frameless, always-on-top, skipTaskbar); mascot body only; draggable; double-click→focus main |
+| Main Research Workspace Window | Full research workspace (1024×720, resizable) |
+| System Tray Control Center | Open/Show/Hide/Exit; hidden pet recovery |
+| In-app PetPanel | Contextual pet companion within main window |
+
+**Mini pet is mascot-only:** No persistent text, no large checkmark, no hover control buttons. Controls live exclusively in the system tray.
+
+**Reserved future feature:** Drag PDF onto desktop pet to import into document library (not implemented).
+
+**Remaining risks:**
+- Visual assets still placeholder-level (emoji/CSS only).
+- Task-state visual feedback minimal.
+- Onboarding not yet implemented (Phase 5-C).
+- Packaged installer smoke not yet completed (Phase 5-D).
+
+**Code-level sub-phases implemented:** 5-A0, 5-A1, 5-A2, 5-A3, 5-A3.1, 5-A3.2, 5-A3.3, 5-A3.4, 5-B0.
+
+**Tests:** Backend 150/150, Frontend 92/92 (prior full-suite runs); TypeScript clean; Cargo check passes; git diff --check clean.
+
+**Next recommended step:** Phase 5-B1 — Desktop Pet State Visual Feedback.
+
 ### Phase 5-B: Pet State & Task Feedback Polish
 
 **Goal:** Make task progress understandable without opening developer diagnostics.

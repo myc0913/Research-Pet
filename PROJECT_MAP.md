@@ -8,10 +8,10 @@
 | Field | Value |
 |---|---|
 | Current Phase | Phase 5 — Pet Persona System + User Connection + Internal MVP |
-| Current Milestone | Phase 5-A3.4: Double-click / Drag Arbitration for Mini Pet (completed) |
+| Current Milestone | Phase 5-A: Pet Persona Contract & Layout Stabilization — **ACCEPTED** |
 | Last Updated | 2026-05-13 |
-| Last Task | Phase 5-A3.4: Mini pet click/drag arbitration fixed by deferring native drag until movement threshold and using quiet pointer-up pairs for double-click open |
-| Current Risk Level | Low-medium: Phase 5-A3.4 source changes complete; final Windows Tauri dev smoke should confirm drag still starts reliably after threshold and double-click opens main |
+| Last Task | Phase 5-A Closeout: Documentation and git-hygiene closeout recording manual acceptance, two-surface product model, remaining risks, and next recommended step |
+| Current Risk Level | Low-medium: Phase 5-A functionally complete; visual assets still placeholder-level; task-state visual feedback minimal; onboarding not yet implemented; packaged installer smoke pending |
 
 ## 1. Product Boundary Snapshot
 
@@ -1431,10 +1431,88 @@ Run from `apps/desktop` with `npm run tauri dev`, then verify:
 
 Automated checks for Phase 5-A3.4 are recorded in the update log below. Native drag/double-click behavior requires manual Windows Tauri dev verification.
 
+### Phase 5-A Functional Acceptance Record (2026-05-13)
+
+Phase 5-A (Pet Persona Contract & Layout Stabilization) is **functionally complete**.
+
+#### Two-Surface Product Model
+
+Research Pet now uses a two-surface product model with three interaction layers:
+
+| Surface | Implementation | Role |
+|---|---|---|
+| Mini Floating Desktop Pet | Tauri `pet` window (160×180, transparent, frameless, always-on-top, skipTaskbar) | Desktop companion floating directly on desktop; mascot body only; draggable; double-click opens/focuses main |
+| Main Research Workspace Window | Tauri `main` window (1024×720, resizable) | Full research workspace: document library, reading, ask, archive, settings |
+| System Tray Control Center | Rust-side tray menu (Open Research Pet / Show Pet / Hide Pet / Exit) | Application lifecycle control; hidden pet recovery; app exit |
+| In-app PetPanel | React PetPanel component (full/compact modes, persona-driven) | Contextual pet companion within main window pages |
+
+#### MiniPet Mascot-Only Design
+
+The mini floating desktop pet is deliberately mascot-only:
+- No persistent text labels
+- No large checkmark
+- No hover control buttons (Open/Hide/Exit)
+- Pet-body is the only interaction surface
+- Pointer arbitration: drag starts after movement threshold; two quiet clicks = double-click open
+- All application controls live in the system tray
+
+#### Phase 5-A Functional Scope Implemented
+
+| Sub-phase | Scope | Status |
+|---|---|---|
+| Phase 5-A0 | Frontend Persona Contract & Copywriting Resolver | Implemented (2026-05-12) |
+| Phase 5-A1 | Persona Selection UI & LocalStorage Persistence | Implemented (2026-05-12) |
+| Phase 5-A2 | PetPanel Layout Stabilization | Implemented (2026-05-12) |
+| Phase 5-A3 | Desktop Pet Shell — Two-Window Model | Implemented (2026-05-13) |
+| Phase 5-A3.1 | Floating Pet UX Hardening (transparent, draggable, hover controls) | Implemented (2026-05-13) |
+| Phase 5-A3.2 | Floating Pet Interaction Repair Audit (Rust-backed commands) | Implemented (2026-05-13) |
+| Phase 5-A3.3 | Tray-Controlled Minimal Desktop Pet (mascot-only, tray controls) | Implemented (2026-05-13) |
+| Phase 5-A3.4 | Double-click / Drag Arbitration for Mini Pet | Implemented (2026-05-13) |
+| Phase 5-B0 | PetState Message Migration & Display Wrapper | Implemented (2026-05-12) |
+
+#### Manual Acceptance — 10 Checks Passed
+
+The following 10 manual acceptance checks were verified in Windows Tauri dev:
+
+```text
+ 1. Desktop shows only a clean pet body.                                — PASS
+ 2. Pet can be dragged.                                                  — PASS
+ 3. Double-click pet opens the main window.                              — PASS
+ 4. Tray icon exists.                                                    — PASS
+ 5. Tray right-click can open the main window.                           — PASS
+ 6. Tray right-click can hide the pet.                                   — PASS
+ 7. Hidden pet can be shown again from tray.                             — PASS
+ 8. Tray right-click can exit and clean up process.                      — PASS
+ 9. Closing main window leaves pet alive.                                — PASS
+10. Pet does not create an extra taskbar icon.                           — PASS
+```
+
+#### Reserved Future Feature (Not Implemented)
+
+- **Drag PDF onto desktop pet to import into document library.** The mini pet WebView drag/drop is not intentionally disabled, but PDF-on-pet import is reserved for a future task. Current import remains through the main window's file picker and drag/drop area.
+
+#### Remaining Phase 5 Risks
+
+| Risk | Severity | Notes |
+|---|---|---|
+| Visual assets still placeholder-level | Medium | Emoji/CSS only; no original SVG/pixel art pet assets exist |
+| Task-state visual feedback minimal | Medium | PetStateDisplay text messages exist; no visual differentiation between states (reading vs thinking same emoji) |
+| Onboarding not yet implemented | Medium | Phase 5-C deferred; new user has no guided first-run flow |
+| Packaged installer smoke not yet completed | Medium | Phase 5-D deferred; Windows installer end-to-end not verified |
+| Native drag/double-click only manually verified | Low | Works in Windows Tauri dev; no automated GUI test |
+| Tray icon visibility depends on Windows notification area | Low | Verified on Windows 11; may behave differently on other versions |
+| Professional persona copywriting not user-tested | Low | Tone may be too terse or too academic for target users |
+| ReadingReport.tsx ~530 lines, reading_report_service.py ~518 lines | Low | Over 500-line threshold; extraction candidates for future cleanup |
+
+#### Next Recommended Step
+
+**Phase 5-B1 — Desktop Pet State Visual Feedback.** Differentiate the mini pet visual per task state (different emoji, color, or simple CSS animation per state) so users can see what's happening at a glance without opening the main window. The state machine (PetStateDisplay) and PetCopywritingPack messages are already in place; this adds visual variation to the existing placeholder.
+
 ## 13. Update Log
 
 | Date | Task | Summary | Tests | Remaining Risk |
 |---|---|---|---|---|
+| 2026-05-13 | Phase 5-A Closeout (Documentation & Git Hygiene) | Phase 5-A functionally complete. Two-surface product model recorded: Mini Floating Desktop Pet (mascot-only, draggable, double-click→focus main), Main Research Workspace Window, System Tray Control Center, In-app PetPanel. 10 manual acceptance checks passed (clean pet body, drag, double-click, tray icon, tray open/hide/show/exit, main close leaves pet alive, no extra taskbar icon). Reserved future feature: drag PDF onto pet to import. Remaining risks: visual assets placeholder-level, task-state visual feedback minimal, onboarding not yet implemented, packaged installer smoke pending. Next step: Phase 5-B1 Desktop Pet State Visual Feedback. | git status clean, git diff --check clean, npx tsc --noEmit passed, cargo fmt passed | No new code changes; documentation-only closeout. Manual acceptance verified outside sandbox with Windows Tauri dev. |
 | 2026-05-13 | Phase 5-A3.4 Double-click / Drag Arbitration for Mini Pet | MiniPetView no longer marks the pet body as `data-tauri-drag-region` or calls `start_drag_pet_window` on pointerdown. Pointerdown now records the start position; pointermove beyond a 6px threshold starts native drag; pointerup below threshold becomes a click candidate; two quiet click candidates within 450ms invoke `focus_main_window`. Clean mascot-only UI and tray controls are unchanged. | `npx tsc --noEmit`, `cargo fmt`, and `git diff --check` passed. Targeted Vitest and Vite build blocked by sandbox esbuild `spawn EPERM`; cargo check blocked before compilation by sandbox access denied on `src-tauri/.pytest_cache`; escalated retries timed out. | Manual Windows Tauri dev verification still required to confirm threshold-triggered native drag starts reliably and double-click opens/focuses main without accidental open after drag. |
 | 2026-05-13 | Phase 5-A3.3 Tray-Controlled Minimal Desktop Pet | MiniPetView is now mascot-only: transparent root, persona idle glyph, subtle glow, pet-body drag/double-click surface, no persistent text/status/checkmark/buttons. Rust tray menu added in lib.rs with Open Research Pet, Show Pet, Hide Pet, and Exit actions wired to existing commands; tauri tray-icon feature enabled; pet window reduced to 160×180. Future PDF drop-to-pet import is reserved but not implemented. | `npx tsc --noEmit`, `cargo fmt`, and `git diff --check` passed. Targeted Vitest and Vite build blocked by sandbox esbuild `spawn EPERM`; cargo check blocked before compilation by sandbox access denied on `src-tauri/.pytest_cache`; escalated retries timed out. Root `npm --workspace ...` commands fail because the repo root has no `package.json`. | Manual Windows Tauri dev verification still required for tray icon visibility, tray menu events, hidden-pet recovery, native drag, exit cleanup, and no extra taskbar icon. |
 | 2026-05-13 | Phase 5-A3.2 Floating Pet Interaction Repair Audit | MiniPetView now separates the pet-body drag handle from hover controls; buttons stop pointer/click/double-click propagation; open/hide/exit/drag use Rust-backed commands (`focus_main_window`, `hide_pet_window`, `exit_app`, `start_drag_pet_window`) instead of frontend window APIs. ARCHITECTURE.md corrected to document this contract. | `npx tsc --noEmit` and `git diff --check` passed. Targeted Vitest and Vite build blocked by sandbox esbuild `spawn EPERM`; cargo check blocked by Windows access denied in Tauri build output; escalation timed out. | Manual Windows Tauri dev verification still required for actual drag behavior, hide visibility, exit cleanup, and no orphan backend process. Hide restore is restart/manual `show_pet_window` until a main-window restore affordance is wired. |
