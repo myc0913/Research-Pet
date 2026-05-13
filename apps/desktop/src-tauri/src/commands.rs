@@ -1,4 +1,7 @@
 use serde::Serialize;
+use tauri::Manager;
+
+use crate::sidecar;
 
 #[derive(Serialize)]
 pub struct SecureKeyResult {
@@ -152,6 +155,94 @@ pub fn get_secure_key_value(service: String, account: String) -> Result<String, 
         secret.len()
     );
     Ok(secret)
+}
+
+/// Show and focus the main research workspace window.
+/// Called from the mini pet window on double-click.
+#[tauri::command]
+pub fn focus_main_window(app: tauri::AppHandle) -> Result<(), String> {
+    match app.get_webview_window("main") {
+        Some(window) => {
+            window.show().map_err(|e| format!("无法显示主窗口: {e}"))?;
+            window
+                .set_focus()
+                .map_err(|e| format!("无法聚焦主窗口: {e}"))?;
+            eprintln!("focus_main_window: main window shown and focused");
+            Ok(())
+        }
+        None => {
+            eprintln!("focus_main_window: main window not found");
+            Err("主窗口未找到".to_string())
+        }
+    }
+}
+
+/// Show the mini pet floating window (restore after hide).
+/// Called from the tray menu or frontend command callers.
+#[tauri::command]
+pub fn show_pet_window(app: tauri::AppHandle) -> Result<(), String> {
+    match app.get_webview_window("pet") {
+        Some(window) => {
+            window
+                .show()
+                .map_err(|e| format!("无法显示宠物窗口: {e}"))?;
+            window
+                .set_focus()
+                .map_err(|e| format!("无法聚焦宠物窗口: {e}"))?;
+            eprintln!("show_pet_window: pet window shown and focused");
+            Ok(())
+        }
+        None => {
+            eprintln!("show_pet_window: pet window not found");
+            Err("宠物窗口未找到".to_string())
+        }
+    }
+}
+
+/// Start native OS window dragging for the mini pet window.
+/// Called from the dedicated pet-body drag handle.
+#[tauri::command]
+pub fn start_drag_pet_window(app: tauri::AppHandle) -> Result<(), String> {
+    match app.get_webview_window("pet") {
+        Some(window) => {
+            window
+                .start_dragging()
+                .map_err(|e| format!("Unable to start pet window drag: {e}"))?;
+            eprintln!("start_drag_pet_window: native drag started");
+            Ok(())
+        }
+        None => {
+            eprintln!("start_drag_pet_window: pet window not found");
+            Err("Pet window not found".to_string())
+        }
+    }
+}
+
+/// Hide only the mini pet window. Main research workspace remains open/usable.
+#[tauri::command]
+pub fn hide_pet_window(app: tauri::AppHandle) -> Result<(), String> {
+    match app.get_webview_window("pet") {
+        Some(window) => {
+            window
+                .hide()
+                .map_err(|e| format!("Unable to hide pet window: {e}"))?;
+            eprintln!("hide_pet_window: pet window hidden");
+            Ok(())
+        }
+        None => {
+            eprintln!("hide_pet_window: pet window not found");
+            Err("Pet window not found".to_string())
+        }
+    }
+}
+
+/// Exit the whole app from tray/menu command callers, including backend sidecar cleanup.
+#[tauri::command]
+pub fn exit_app(app: tauri::AppHandle) -> Result<(), String> {
+    eprintln!("exit_app: requested; stopping backend sidecar and exiting");
+    sidecar::stop_backend(&app, "mini-pet-exit-command");
+    app.exit(0);
+    Ok(())
 }
 
 /// Delete a secret from the OS credential store.

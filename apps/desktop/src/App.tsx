@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { PersonaProvider } from "./features/pet/PersonaContext";
 import { HomePetPage } from "./pages/HomePetPage";
 import { DocumentLibraryPage } from "./pages/DocumentLibraryPage";
@@ -6,6 +6,12 @@ import { DocumentDetailPage } from "./pages/DocumentDetailPage";
 import { ProviderSettingsPage } from "./pages/ProviderSettingsPage";
 import { ProjectListPage } from "./pages/ProjectListPage";
 import { ProjectDetailPage } from "./pages/ProjectDetailPage";
+import { MiniPetView } from "./features/pet/MiniPetView";
+
+/** Detect if running in the mini pet floating window. */
+function isMiniPetWindow(): boolean {
+  return window.location.search.includes("window=pet");
+}
 
 type DetailBackTo =
   | { kind: "library" }
@@ -20,6 +26,27 @@ type Page =
   | { name: "project-detail"; projectId: string };
 
 export function App() {
+  const [petMode, setPetMode] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    setPetMode(isMiniPetWindow());
+  }, []);
+
+  // While detecting window mode, render nothing (avoids flash)
+  if (petMode === null) {
+    return null;
+  }
+
+  // Mini pet floating window — render only the pet companion
+  if (petMode) {
+    return <MiniPetView />;
+  }
+
+  // Main research workspace window — normal routing
+  return <MainApp />;
+}
+
+function MainApp() {
   const [page, setPage] = useState<Page>({ name: "home" });
 
   let content: React.ReactNode;

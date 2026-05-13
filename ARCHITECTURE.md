@@ -21,22 +21,34 @@ user-friendly pet UI
 ## 2. High-Level Architecture
 
 ```text
-Tauri Shell
-├── React Frontend
-│   ├── pages
-│   ├── components
-│   ├── features
-│   │   └── pet (persona state, copywriting, visual display)
-│   ├── api client
-│   ├── stores
-│   └── config
-│       └── persona config (TypeScript types, default copywriting)
+Tauri Shell (two-window model)
+├── Mini Pet Floating Window ("pet")
+│   └── React Frontend (?window=pet)
+│       └── MiniPetView
+│           ├── mascot-only persona visual
+│           ├── drag body after movement threshold → start_drag_pet_window Rust command
+│           └── two quiet clicks → focus_main_window Rust command
+│
+├── Main Research Window ("main")
+│   └── React Frontend
+│       ├── pages
+│       ├── components
+│       ├── features
+│       │   └── pet (persona state, copywriting, visual display)
+│       ├── api client
+│       ├── stores
+│       └── config
+│           └── persona config (TypeScript types, default copywriting)
 │
 ├── Tauri Commands
 │   ├── sidecar lifecycle
 │   ├── secure key access
 │   ├── file dialogs
+│   ├── focus_main_window / show_pet_window / hide_pet_window / start_drag_pet_window / exit_app
 │   └── OS integration
+│
+├── System Tray
+│   └── Open Research Pet / Show Pet / Hide Pet / Exit
 │
 └── Python FastAPI Sidecar
     ├── api routers
@@ -51,6 +63,46 @@ Tauri Shell
     ├── core config/paths/logging/errors
     └── local stores: JSON files
 ```
+
+### 2.1 Two-Window Model
+
+Research Pet uses two Tauri windows with distinct roles:
+
+| Window | Label | Size | Style | Role |
+|---|---|---|---|---|
+| Mini Pet Floating | `pet` | 160×180 | Transparent, frameless, always-on-top, skipTaskbar, no shadow | Desktop companion floating directly on desktop; mascot body only; draggable; double-click opens main |
+| Main Research | `main` | 1024×720 | Normal, resizable | Full research workspace; document library, reading, ask, archive, settings |
+
+**Pet window visual design (Phase 5-A3.4):**
+- Transparent window background (`transparent: true` in Tauri config; html/body/#root all transparent via CSS)
+- Mascot-only persona idle visual with soft radial glow backdrop; no card, panel, or rectangular background
+- No persistent text labels, no large checkmark, no hover Open / Hide / Exit buttons
+- Dedicated pet-body interaction surface only. It is not a `data-tauri-drag-region`, because native drag-region semantics consume double-click routing on Windows.
+- Pet body pointer handling records pointer down, starts native `start_drag_pet_window` only after movement exceeds a small threshold, and treats two quiet click candidates as double-click open.
+- No developer diagnostics, no document/report UI, no settings
+- `skipTaskbar: true` — pet does not appear in Windows taskbar as a separate app
+
+**Window lifecycle:**
+- App launch: both windows created from `tauri.conf.json`
+- Main window close: `api.prevent_close()` → window hidden (pet window remains)
+- Pet window close: stops backend sidecar → exits entire app
+- Double-click pet without dragging: frontend click/drag arbitration invokes `focus_main_window` Rust command → `window.show()` + `window.set_focus()`
+
+**Tray lifecycle (Phase 5-A3.3):**
+- Rust-side tray menu is created in `apps/desktop/src-tauri/src/lib.rs` using the existing app icon.
+- Open Research Pet / 打开主窗口: `focus_main_window`
+- Show Pet / 显示宠物: `show_pet_window`
+- Hide Pet / 隐藏宠物: `hide_pet_window`
+- Exit / 退出: `exit_app` → stops backend sidecar and exits the whole app.
+- Hidden pet recovery path is the tray Show Pet action.
+- Pet window OS close still triggers the existing `CloseRequested` cleanup path.
+- Future: drag PDF onto mini pet -> import into document library; not implemented in 5-A3.3 and WebView drag/drop is not intentionally disabled.
+
+**Frontend window detection:**
+- Both windows load the same React build
+- `App.tsx` checks `window.location.search` for `?window=pet`
+- Pet window renders `MiniPetView`; main window renders `MainApp` with full routing
+- In dev mode (browser), only the main window path exists; `?window=pet` is never set
 
 ## 3. Backend Layer Rules
 
@@ -179,7 +231,22 @@ Purpose:
 - Domain-specific frontend modules such as pet, documents, reading, projects.
 - Feature-level hooks and components.
 - Pet persona state display, copywriting resolution, and visual state rendering.
+- Mini pet floating window view (MiniPetView) — only rendered in the Tauri `pet` window.
 - Must not: contain provider logic, bypass persona copywriting for hardcoded strings, or expose developer diagnostics in normal UI.
+
+#### 4.3a Mini Pet Window Rules
+
+The `MiniPetView` component rendered in the mini pet floating window:
+- Must show only the mascot body / persona visual.
+- Must render with transparent background — html/body/#root all set to `background: transparent` via useEffect.
+- Pet-body drag should use explicit pointer arbitration: pointerdown records start position, pointermove beyond threshold invokes Rust-backed `start_drag_pet_window`, and pointerup below threshold participates in double-click detection.
+- Must not render persistent text labels, status messages, large checkmarks, or hover controls.
+- Open/show/hide/exit controls belong to the system tray, not the pet window.
+- Must not show developer diagnostics, document/report UI, or settings.
+- Must not contain backend business logic or backend polling.
+- Must not be visible in browser dev mode (guarded by `?window=pet` URL detection).
+- Double-click must invoke `focus_main_window` Tauri command to show/focus the main window, and drag movement must not open main accidentally.
+- Future PDF drop-to-pet import is reserved but not implemented in Phase 5-A3.3.
 
 ### 4.4 `api/`
 

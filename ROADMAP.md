@@ -399,6 +399,9 @@ The default cute gugu penguin persona follows this visual direction:
 - Stabilize where the pet appears in the layout: Home, Document Detail, Reading Result, Ask This Paper, Project Archive.
 - Keep the default gugu penguin persona.
 - Add at least one professional/minimal persona as a validation target in later coding.
+- Define and implement the two-window desktop pet shell: mini floating pet window + main research workspace window.
+- Phase 5-A3.3 product decision: the mini floating pet is mascot-only; application controls belong to the system tray.
+- Future: drag PDF onto mini pet -> import into document library; not implemented in Phase 5-A3.3.
 
 **Do not:**
 - Build a marketplace.
@@ -409,6 +412,9 @@ The default cute gugu penguin persona follows this visual direction:
 **Acceptance:**
 - Future implementation can switch pet name/copy/state feedback without breaking research functions.
 - Documentation clearly separates visual skin, motion set, copywriting pack, and task state.
+- Mini floating pet window displays pet identity only, remains draggable, and can open/focus the main window by double-click.
+- System tray can open/focus main, show pet, hide pet, and exit the app; hidden pet is recoverable from the tray.
+- Main research workspace remains fully functional when opened.
 
 ### Phase 5-B: Pet State & Task Feedback Polish
 

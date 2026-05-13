@@ -8,10 +8,10 @@
 | Field | Value |
 |---|---|
 | Current Phase | Phase 5 — Pet Persona System + User Connection + Internal MVP |
-| Current Milestone | Phase 5-B0: PetState Message Migration & Display Wrapper (completed) |
-| Last Updated | 2026-05-12 |
-| Last Task | Phase 5-B0: PetState messages migrated to persona-driven copy, PetStateDisplay wrapper created, ReadingReport remaining hardcoded string fixed |
-| Current Risk Level | Low: Phase 0–4 complete; Phase 5-A0/A1/5-B0 persona system complete; 5-A2 layout stabilization or 5-B1 task-state visual polish next |
+| Current Milestone | Phase 5-A3.4: Double-click / Drag Arbitration for Mini Pet (completed) |
+| Last Updated | 2026-05-13 |
+| Last Task | Phase 5-A3.4: Mini pet click/drag arbitration fixed by deferring native drag until movement threshold and using quiet pointer-up pairs for double-click open |
+| Current Risk Level | Low-medium: Phase 5-A3.4 source changes complete; final Windows Tauri dev smoke should confirm drag still starts reliably after threshold and double-click opens main |
 
 ## 1. Product Boundary Snapshot
 
@@ -165,7 +165,8 @@ Update this section after scaffolding.
 | Module | Path | Responsibility | Must Not Do | Status |
 |---|---|---|---|---|
 | app entry | `apps/desktop/src/main.tsx` | React bootstrap | business workflows | done |
-| router | `apps/desktop/src/App.tsx` | route composition | direct backend fetch duplication | done |
+| router | `apps/desktop/src/App.tsx` | route composition + mini pet window detection | direct backend fetch duplication | done (Phase 5-A3) |
+| mini pet view | `apps/desktop/src/features/pet/MiniPetView.tsx` | transparent desktop-pet floating companion; mascot body only; explicit pointer arbitration starts native drag after movement threshold and opens/focuses main after two quiet clicks; no persistent controls/text/status | research/backend logic | done (Phase 5-A3.4) |
 | API client | `apps/desktop/src/api/client.ts` | typed backend calls through centralized apiUrl helper | UI state | done |
 | config | `apps/desktop/src/config/` | frontend runtime config; dev uses Vite proxy, release uses sidecar origin | secrets | done |
 | pages | `apps/desktop/src/pages/` | route-level UI orchestration (home, library, detail) | backend assumptions | done |
@@ -181,6 +182,7 @@ Update this section after scaffolding.
 | pet copywriting | `apps/desktop/src/features/pet/copywriting.ts` | two built-in personas, copywriting resolver, localStorage persistence | backend assumptions | done (Phase 5-A0/A1) |
 | pet persona context | `apps/desktop/src/features/pet/PersonaContext.tsx` | React context + usePersona hook for reactive persona state, syncs with localStorage | research logic | done (Phase 5-A1) |
 | pet persona selector | `apps/desktop/src/features/pet/PersonaSelector.tsx` | minimal persona switching UI (display name, tone, description, active indicator) | provider logic | done (Phase 5-A1) |
+| pet panel | `apps/desktop/src/features/pet/PetPanel.tsx` | reusable pet layout container (persona header + PetStateDisplay + placeholder + children); full and compact modes | provider logic | done (Phase 5-A2) |
 | pet persona config | `apps/desktop/src/config/persona.ts` | persona type definitions, default copywriting, tone presets | research logic | superseded by features/pet/personaTypes.ts + copywriting.ts |
 | pet state display | `apps/desktop/src/features/pet/PetStateDisplay.tsx` | maps semantic task states (idle/loading/reading/thinking/done/warning/error etc.) to persona-driven messages via usePersona() hook | provider logic | done (Phase 5-B0) |
 | onboarding flow | `apps/desktop/src/pages/OnboardingPage.tsx` | first-run welcome, persona selection, provider guidance, first import guide | backend assumptions | planned (Phase 5-C) |
@@ -189,8 +191,9 @@ Update this section after scaffolding.
 
 | Module | Path | Responsibility | Must Not Do | Status |
 |---|---|---|---|---|
-| Tauri config | `apps/desktop/src-tauri/tauri.conf.json` | app identity, bundle config | app secrets | done |
-| commands | `apps/desktop/src-tauri/src/commands.rs` | backend status, path helper, secure key store | reading pipeline | done |
+| Tauri config | `apps/desktop/src-tauri/tauri.conf.json` | app identity, bundle config, window definitions (main + smaller mascot-only pet window, transparent, skipTaskbar) | app secrets | done (Phase 5-A3.3) |
+| Tauri tray | `apps/desktop/src-tauri/src/lib.rs` | system tray menu for Open Research Pet, Show Pet, Hide Pet, and Exit; recovery path when pet is hidden | reading pipeline | done (Phase 5-A3.3) |
+| commands | `apps/desktop/src-tauri/src/commands.rs` | backend status, path helper, secure key store, focus_main_window, show_pet_window, start_drag_pet_window, hide_pet_window, exit_app | reading pipeline | done (Phase 5-A3.3) |
 | sidecar manager | `apps/desktop/src-tauri/src/sidecar.rs` | release backend sidecar lifecycle | PDF parsing | implemented; Phase 0 release close smoke passed by final manual acceptance |
 
 ## 6. API Surface
@@ -521,6 +524,57 @@ Backend task state (importing/parsing/reading/thinking/recommending/done/warning
 → All reading/ask/archive pipelines use consistent task feedback
 → Failures show next-action buttons, not raw diagnostics
 → Developer diagnostics remain hidden by default
+```
+
+### Dual-Window Desktop Pet Shell Flow (Phase 5-A3 / 5-A3.4)
+
+```text
+App launch
+→ Tauri creates two windows from tauri.conf.json:
+  - "main" window: 1024×720, resizable, full research workspace
+  - "pet" window: 160×180, frameless, transparent, always-on-top, skipTaskbar, loads /?window=pet
+→ Tauri creates a system tray menu using the existing app icon
+
+Pet window visual (Phase 5-A3.4):
+  - Transparent window background (html/body/#root all transparent)
+  - Persona skin idle glyph with soft radial glow backdrop — floats directly on desktop
+  - Mascot body only: no persistent text, no large checkmark, no hover control buttons
+  - Dedicated pet body is the only interaction surface
+  - No data-tauri-drag-region on the pet body; native drag-region semantics conflicted with double-click routing
+  - Pointerdown records start position; pointermove past threshold invokes Rust-backed start_drag_pet_window
+  - Two pointerup click candidates within the double-click window invoke focus_main_window
+  - No rectangular card, no title bar, no window chrome
+  - No developer diagnostics, no document/report UI
+
+Main window lifecycle:
+  - CloseRequested → api.prevent_close() + window.hide() (main window hides, pet remains)
+  - User double-clicks pet without dragging → focus_main_window Rust command → main window.show() + .set_focus()
+
+Pet window lifecycle:
+  - CloseRequested → stop_backend() + app_handle.exit(0) (exits entire app)
+  - Dragging pet body beyond threshold → start_drag_pet_window Rust command
+  - Renders MiniPetView: mascot glyph + glow only
+
+Tray lifecycle:
+  - Open Research Pet / 打开主窗口 → focus_main_window
+  - Show Pet / 显示宠物 → show_pet_window
+  - Hide Pet / 隐藏宠物 → hide_pet_window
+  - Exit / 退出 → exit_app → stop_backend() + app exit
+  - Hidden pet recovery path is the tray Show Pet menu item
+
+Both windows share:
+  - Same frontend build output (React app detects mode via ?window=pet query param)
+  - Same PersonaProvider / persona config (reads from same localStorage in Tauri WebView)
+  - Same backend sidecar process
+
+Dev mode:
+  - Only main window exists when running npm run dev in browser
+  - Mini pet window only appears in Tauri (npm run tauri dev or release build)
+  - MiniPetView never renders in browser dev mode because ?window=pet is not set
+
+Future reserved path:
+  - Drag PDF onto mini pet → import into document library is reserved for a later task.
+  - Phase 5-A3.3 does not implement import-on-drop and does not intentionally disable WebView drag/drop.
 ```
 
 ### Onboarding / First-run Flow (Phase 5-C)
@@ -1360,10 +1414,30 @@ Phase 4-B must **not**:
   - reading_report_service.py 518 lines: prompt/evidence extraction candidate for future cleanup.
   - LLM prompt not broadly tuned across paper types — may need iteration in Phase 4+.
 
+### Phase 5-A3.4 Mini Pet Click/Drag Arbitration Manual Checklist
+
+Run from `apps/desktop` with `npm run tauri dev`, then verify:
+
+```text
+1. Confirm the desktop pet appears as a clean pet body only.
+2. Confirm there is no persistent text, no large checkmark, and no hover Open / Hide / Exit button group.
+3. Drag the pet body and confirm the window moves.
+4. Drag the pet body and confirm the main window does not open accidentally.
+5. Double-click the pet body without dragging and confirm the main window opens/focuses.
+6. Confirm the tray icon and Open Research Pet / Show Pet / Hide Pet / Exit entries still work.
+7. Close the main window and confirm the app does not exit unexpectedly.
+8. Confirm the pet does not show an extra taskbar icon.
+```
+
+Automated checks for Phase 5-A3.4 are recorded in the update log below. Native drag/double-click behavior requires manual Windows Tauri dev verification.
+
 ## 13. Update Log
 
 | Date | Task | Summary | Tests | Remaining Risk |
 |---|---|---|---|---|
+| 2026-05-13 | Phase 5-A3.4 Double-click / Drag Arbitration for Mini Pet | MiniPetView no longer marks the pet body as `data-tauri-drag-region` or calls `start_drag_pet_window` on pointerdown. Pointerdown now records the start position; pointermove beyond a 6px threshold starts native drag; pointerup below threshold becomes a click candidate; two quiet click candidates within 450ms invoke `focus_main_window`. Clean mascot-only UI and tray controls are unchanged. | `npx tsc --noEmit`, `cargo fmt`, and `git diff --check` passed. Targeted Vitest and Vite build blocked by sandbox esbuild `spawn EPERM`; cargo check blocked before compilation by sandbox access denied on `src-tauri/.pytest_cache`; escalated retries timed out. | Manual Windows Tauri dev verification still required to confirm threshold-triggered native drag starts reliably and double-click opens/focuses main without accidental open after drag. |
+| 2026-05-13 | Phase 5-A3.3 Tray-Controlled Minimal Desktop Pet | MiniPetView is now mascot-only: transparent root, persona idle glyph, subtle glow, pet-body drag/double-click surface, no persistent text/status/checkmark/buttons. Rust tray menu added in lib.rs with Open Research Pet, Show Pet, Hide Pet, and Exit actions wired to existing commands; tauri tray-icon feature enabled; pet window reduced to 160×180. Future PDF drop-to-pet import is reserved but not implemented. | `npx tsc --noEmit`, `cargo fmt`, and `git diff --check` passed. Targeted Vitest and Vite build blocked by sandbox esbuild `spawn EPERM`; cargo check blocked before compilation by sandbox access denied on `src-tauri/.pytest_cache`; escalated retries timed out. Root `npm --workspace ...` commands fail because the repo root has no `package.json`. | Manual Windows Tauri dev verification still required for tray icon visibility, tray menu events, hidden-pet recovery, native drag, exit cleanup, and no extra taskbar icon. |
+| 2026-05-13 | Phase 5-A3.2 Floating Pet Interaction Repair Audit | MiniPetView now separates the pet-body drag handle from hover controls; buttons stop pointer/click/double-click propagation; open/hide/exit/drag use Rust-backed commands (`focus_main_window`, `hide_pet_window`, `exit_app`, `start_drag_pet_window`) instead of frontend window APIs. ARCHITECTURE.md corrected to document this contract. | `npx tsc --noEmit` and `git diff --check` passed. Targeted Vitest and Vite build blocked by sandbox esbuild `spawn EPERM`; cargo check blocked by Windows access denied in Tauri build output; escalation timed out. | Manual Windows Tauri dev verification still required for actual drag behavior, hide visibility, exit cleanup, and no orphan backend process. Hide restore is restart/manual `show_pet_window` until a main-window restore affordance is wired. |
 | 2026-05-10 | initial docs | created engineering control docs | not run | implementation not started |
 | 2026-05-10 | P0-T1/P0-T2 | repo skeleton + backend health/config | health/config smoke passed, tsc clean, vite built | no frontend/backend tests yet |
 | 2026-05-10 | P0-T3 | React home pet shell | e2e API flow verified, tsc clean, vite build ok | real pet animations deferred |
@@ -1399,3 +1473,6 @@ Phase 4-B must **not**:
 | 2026-05-12 | Phase 5-A0 Frontend Persona Contract | Frontend: personaTypes.ts (PetPersona, PetCopywritingPack, PetSkin TypeScript interfaces), copywriting.ts (two built-in personas — gugu-default cute penguin + professional-minimal, resolver functions), copywriting.test.ts (20 tests). UI labels/messages replaced in PetPlaceholder, HomePetPage, DocumentDetailPage, ReadingReport, AskThisPaperChat, ArchiveSuggestion, DocumentLibraryPage, ProjectDetailPage, ProjectListPage. No backend changes. No persona persistence (deferred to 5-A1). | Frontend 40/40 (20 new + 17 client + 3 pet state), tsc clean, vite build ok, git diff --check clean. | Persona selecting only programmatic (setActivePersona); no UI selector yet; no PetState.ts message migration; no PetSkin visual rendering beyond existing placeholders; Phase 5-A1 persona persistence + selector next. |
 | 2026-05-12 | Phase 5-A1 Persona Selection & Persistence | Frontend: PersonaContext.tsx (React context + Provider + usePersona hook, synced with localStorage), PersonaSelector.tsx (two-card persona switch UI on settings page), copywriting.ts (localStorage persistence with STORAGE_KEY, initPersonaFromStorage, safe fallback), App.tsx (wrapped in PersonaProvider), ProviderSettingsPage.tsx (PersonaSelector integrated). Tests: 8 PersonaSelector + 7 persistence (55 total). No backend changes. | Frontend 55/55 (8 new PersonaSelector + 7 new persistence + 40 existing), tsc clean, vite build ok, git diff --check clean. | Persona switching is immediate on settings page but requires re-render on other pages; PetState.ts messages still hardcoded; no PetStateDisplay component yet. Phase 5-A2 or 5-B next depending on UI stability. |
 | 2026-05-12 | Phase 5-B0 PetState Message Migration | PetState.ts: getBackendStatusMood() accepts optional PetCopywritingPack parameter, all 3 hardcoded "咕咕" messages migrated to copywriting pack values. PetStateDisplay.tsx: new React component mapping 11 task state keys (idle through resting) to persona-driven messages via usePersona() hook. ReadingReport.tsx: remaining hardcoded "让咕咕帮你仔细阅读" replaced with persona-driven deepReadActionName. HomePetPage: passes copy to getBackendStatusMood(). Tests: 8 updated PetState + 11 new PetStateDisplay = 71 total. No backend changes. | Frontend 71/71 (8 updated PetState + 11 new PetStateDisplay + 52 existing), tsc clean, vite build ok, git diff --check clean. | PetSkin visual rendering still emoji/CSS placeholders only; no task-state visual animation. Phase 5-A2 layout stabilization or Phase 5-B1 task-state visual next. |
+| 2026-05-12 | Phase 5-A2 PetPanel Layout Stabilization | PetPanel.tsx: new reusable layout component (persona display name + tagline + state-driven placeholder + PetStateDisplay + children; full/compact modes). HomePetPage: replaced header+PetPlaceholder+status blocks with PetPanel (full mode, children=action buttons). DocumentDetailPage: loading state uses PetPanel compact. DocumentLibraryPage: loading/error states use PetPanel compact. ProjectDetailPage: loading state uses PetPanel compact. Removed unused getPersonaCopywritingPack imports from DocumentLibraryPage and ProjectDetailPage. Tests: 12 new PetPanel tests (83 total). No backend changes. | Frontend 83/83 (12 new PetPanel + 71 existing), tsc clean, vite build ok, git diff --check clean. | No visual differentiation between task states in placeholder; professional persona layout untested by real user. Phase 5-B1 task-state visual polish next. |
+| 2026-05-13 | Phase 5-A3 Desktop Pet Shell Contract & Minimal Floating Mode | Dual-window model: Tauri config adds "pet" window (280×370, frameless, always-on-top, /?window=pet). Rust commands: focus_main_window command added; lib.rs window lifecycle updated (main close→hide via api.prevent_close(); pet close→stop_backend+exit). Frontend: MiniPetView component (compact floating pet with emoji, persona name, state message, double-click→focus main); App.tsx detects ?window=pet and routes to MiniPetView or MainApp. Documentation: dual-window product model defined. Tests: 4 new MiniPetView tests (87 total). | Frontend 87/87, tsc clean, vite build ok. Rust cargo check blocked by sandbox (same as prior runs). | Pet window close-to-exit is the only exit path in release build; main window close hides instead of exiting. Windows taskbar may show two icons. No tray icon support. Phase 5-B1 task-state visual polish next. |
+| 2026-05-13 | Phase 5-A3.1 Floating Pet UX Hardening | Mini pet redesigned from small app window to transparent desktop-pet floating companion. Tauri config: pet window now 240×300, transparent:true, skipTaskbar:true, shadow:false. Rust: added show_pet_window command (restore hidden pet from main window), registered in lib.rs. MiniPetView: html/body/#root transparent background, pet emoji (82px) with radial glow backdrop, data-tauri-drag-region on root container for drag-anywhere, hover controls (📖open/👁️hide/✕exit) with fade-in, text-shadow on labels for readability over transparent background, tooltip "拖动移动 · 双击打开 Research Pet". Uses getCurrentWindow().hide() for hide, getCurrentWindow().close() for exit, invoke("focus_main_window") for open main. Tests: 9 MiniPetView tests (drag region, hover controls, no diagnostics, persona name, emoji, PetStateDisplay, hint) (92 total). | Frontend 92/92, tsc clean, vite build ok (56 modules), cargo check 0 errors 0 warnings, git diff --check clean. | Transparent window appearance not verified in actual Tauri build (sandbox limits); drag behavior depends on OS compositor support; hidden pet can be restored via show_pet_window Rust command from main window but no UI button wired yet. Phase 5-B1 task-state visual polish next. |

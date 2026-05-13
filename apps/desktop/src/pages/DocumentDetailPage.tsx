@@ -5,6 +5,7 @@ import { ReadingReport } from "../components/ReadingReport";
 import { AskThisPaperChat } from "../components/AskThisPaperChat";
 import { ArchiveSuggestion } from "../components/ArchiveSuggestion";
 import { getPersonaCopywritingPack } from "../features/pet/copywriting";
+import { PetPanel } from "../features/pet/PetPanel";
 
 type DetailBackTo =
   | { kind: "library" }
@@ -174,9 +175,8 @@ export function DocumentDetailPage({ documentId, backTo, onBack, onGoToSettings 
 
   if (status === "loading") {
     return (
-      <div style={{ textAlign: "center", padding: "3rem" }}>
-        <div style={{ fontSize: "3rem", animation: "bounce 1s infinite" }}>🐧</div>
-        <p style={{ color: "#6b7f95" }}>{copy.loadingMessage}</p>
+      <div style={{ maxWidth: 800, margin: "0 auto", padding: "1.5rem" }}>
+        <PetPanel state="loading" compact />
       </div>
     );
   }

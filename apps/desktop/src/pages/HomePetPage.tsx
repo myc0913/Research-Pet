@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { apiClient } from "../api/client";
-import { PetPlaceholder } from "../components/PetPlaceholder";
 import { getBackendStatusMood, type PetState } from "../features/pet/PetState";
 import { APP_CONFIG } from "../config/app";
 import { getPersonaCopywritingPack } from "../features/pet/copywriting";
+import { PetPanel } from "../features/pet/PetPanel";
+import type { TaskState } from "../features/pet/PetStateDisplay";
 
 type Status = "checking" | "live" | "ready" | "error";
 
@@ -11,6 +12,15 @@ interface HomePetPageProps {
   onEnterLibrary: () => void;
   onEnterSettings: () => void;
   onEnterProjects: () => void;
+}
+
+function moodToTaskState(mood: PetState["mood"]): TaskState {
+  switch (mood) {
+    case "loading": return "loading";
+    case "happy": return "done";
+    case "error": return "error";
+    default: return "idle";
+  }
 }
 
 export function HomePetPage({ onEnterLibrary, onEnterSettings, onEnterProjects }: HomePetPageProps) {
@@ -67,85 +77,68 @@ export function HomePetPage({ onEnterLibrary, onEnterSettings, onEnterProjects }
   }, []);
 
   return (
-    <div style={{ textAlign: "center", padding: "2rem" }}>
-      <h1
-        style={{
-          fontSize: "2rem",
-          fontWeight: 700,
-          marginBottom: "0.5rem",
-          color: "#c8d6e5",
-        }}
-      >
-        {APP_CONFIG.displayName}
-      </h1>
-      <p style={{ color: "#5a6f85", marginBottom: "2rem" }}>
-        {copy.tagline}
-      </p>
-
-      <PetPlaceholder
-        state={petState.mood}
-        message={petState.message}
-      />
-
-      {status === "ready" && (
-        <div style={{ marginTop: "1.5rem" }}>
-          <button
-            onClick={onEnterLibrary}
-            style={{
-              background: "#5a8f6c",
-              border: "none",
-              color: "#fff",
-              borderRadius: 10,
-              padding: "0.6rem 2rem",
-              cursor: "pointer",
-              fontSize: "1rem",
-              fontWeight: 600,
-            }}
-          >
-            📄 进入文档库
-          </button>
-          <div style={{ marginTop: "0.75rem", display: "flex", justifyContent: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+    <div style={{ textAlign: "center", padding: "1.5rem" }}>
+      <PetPanel state={moodToTaskState(petState.mood)} title={APP_CONFIG.displayName}>
+        {status === "ready" && (
+          <div>
             <button
-              onClick={onEnterProjects}
+              onClick={onEnterLibrary}
               style={{
-                background: "rgba(90,143,108,0.15)",
-                border: "1px solid rgba(90,143,108,0.3)",
-                color: "#5cb85c",
+                background: "#5a8f6c",
+                border: "none",
+                color: "#fff",
                 borderRadius: 10,
-                padding: "0.5rem 1.5rem",
+                padding: "0.6rem 2rem",
                 cursor: "pointer",
-                fontSize: "0.9rem",
+                fontSize: "1rem",
+                fontWeight: 600,
               }}
             >
-              项目
+              📄 进入文档库
             </button>
-            <button
-              onClick={onEnterSettings}
-              style={{
-                background: "rgba(255,255,255,0.08)",
-                border: "1px solid rgba(255,255,255,0.1)",
-                color: "#a0b4c8",
-                borderRadius: 10,
-                padding: "0.5rem 1.5rem",
-                cursor: "pointer",
-                fontSize: "0.9rem",
-              }}
-            >
-              ⚙ AI 服务配置
-            </button>
+            <div style={{ marginTop: "0.75rem", display: "flex", justifyContent: "center", gap: "0.75rem", flexWrap: "wrap" }}>
+              <button
+                onClick={onEnterProjects}
+                style={{
+                  background: "rgba(90,143,108,0.15)",
+                  border: "1px solid rgba(90,143,108,0.3)",
+                  color: "#5cb85c",
+                  borderRadius: 10,
+                  padding: "0.5rem 1.5rem",
+                  cursor: "pointer",
+                  fontSize: "0.9rem",
+                }}
+              >
+                项目
+              </button>
+              <button
+                onClick={onEnterSettings}
+                style={{
+                  background: "rgba(255,255,255,0.08)",
+                  border: "1px solid rgba(255,255,255,0.1)",
+                  color: "#a0b4c8",
+                  borderRadius: 10,
+                  padding: "0.5rem 1.5rem",
+                  cursor: "pointer",
+                  fontSize: "0.9rem",
+                }}
+              >
+                ⚙ AI 服务配置
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </PetPanel>
 
       <div
         style={{
-          marginTop: "2rem",
-          padding: "1rem 2rem",
+          marginTop: "1.5rem",
+          padding: "0.75rem 1.5rem",
           borderRadius: 12,
           background: "rgba(255,255,255,0.05)",
           display: "inline-block",
           textAlign: "left",
-          fontSize: "0.85rem",
+          fontSize: "0.8rem",
           color: "#6b7f95",
         }}
       >

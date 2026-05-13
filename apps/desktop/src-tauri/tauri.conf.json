@@ -28,11 +28,26 @@
     "withGlobalTauri": true,
     "windows": [
       {
+        "label": "main",
         "title": "Research Pet — 咕咕科研助手",
         "width": 1024,
         "height": 720,
         "resizable": true,
         "fullscreen": false
+      },
+      {
+        "label": "pet",
+        "title": "咕咕",
+        "width": 160,
+        "height": 180,
+        "resizable": false,
+        "alwaysOnTop": true,
+        "decorations": false,
+        "transparent": true,
+        "skipTaskbar": true,
+        "shadow": false,
+        "visible": true,
+        "url": "/?window=pet"
       }
     ],
     "security": {
