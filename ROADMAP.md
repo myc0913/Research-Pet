@@ -458,26 +458,60 @@ Phase 5-A is functionally complete with all 10 manual acceptance checks passed.
 
 **Tests:** Backend 150/150, Frontend 92/92 (prior full-suite runs); TypeScript clean; Cargo check passes; git diff --check clean.
 
-**Next recommended step:** Phase 5-B1 — Desktop Pet State Visual Feedback.
+**Next recommended step:** Phase 5-B2 — Wire Backend Task State to Mini Pet Window, or Phase 5-C1 — First-run Onboarding Flow.
+
+### Phase 5-B1 Status: Implemented (2026-05-13)
+
+Phase 5-B1 delivered a skin-agnostic state visual contract for the mini desktop pet:
+
+- `PetTaskState` type (11 semantic states) in personaTypes.ts.
+- `MiniPetVisualState` contract (glyph, fallbackBadge, fallbackEffect, priority, durationPolicy, ariaLabel).
+- `PetSkin.fallbackMode` and optional `stateAssetMap` with PetTaskState keys.
+- `petStateVisual.ts` resolver with DEFAULT_STATE_VISUALS, three-tier glyph fallback, badge/effect resolution.
+- `MiniPetView` consumes resolved visual state; renders small fallback badges and CSS effect classes.
+- Both gugu-default (badge-overlay) and professional-minimal (effect-only) resolve correctly.
+- Docs corrected: B1 redefined as skin-agnostic contract before any code was written.
+
+Tests: Frontend 144/144 (32 petStateVisual + 27 MiniPetView + 85 existing). TypeScript clean. Vite build ok.
 
 ### Phase 5-B: Pet State & Task Feedback Polish
 
 **Goal:** Make task progress understandable without opening developer diagnostics.
 
-**Scope:**
-- Define pet states: idle, importing, parsing, reading, thinking, recommending, done, warning, error, resting.
-- Map each state to: visual/motion placeholder, user-facing message, task trigger, fallback/error behavior.
-- Ensure reading, ask-this-paper, and archive recommendation all use consistent task feedback.
+**Phase 5-B1 — Mini Pet State Visual Contract & Fallback Accents:**
+
+Define a skin-agnostic state visual protocol for the mini desktop pet.
+
+Scope:
+- Define `PetTaskState` type (11 semantic states).
+- Define `MiniPetVisualState` contract (glyph, fallbackBadge, fallbackEffect).
+- Extend `PetSkin` with optional stateAssetMap (PetTaskState keys) and `fallbackMode`.
+- Implement `petStateVisual.ts` resolver that maps PetTaskState → visual state.
+- Update `MiniPetView` to consume resolved visual state without hardcoding gugu-specific rendering.
+- Ensure both gugu-default and professional-minimal personas resolve state visuals correctly.
+
+State semantics are stable across pet skins/personas. Skins may optionally provide state-specific assets; if a skin lacks a state asset, the system uses fallback badges/effects. Future custom persona/skin packs are not required to provide all state assets.
+
+**Phase 5-B2 (future):** Wire real backend task state into the mini pet window and PetPanel so users see live task progress through the visual contract.
 
 **Do not:**
+- Bind state visuals only to gugu-default.
+- Add Live2D/Rive/Lottie runtime.
+- Add new image/binary assets.
 - Expose raw provider diagnostics in normal UI.
 - Hide real failures behind cute messages.
 - Turn task feedback into a toy system.
 
 **Acceptance:**
-- User can understand what is happening during import/read/ask/archive.
-- Failure states provide next actions.
-- Developer diagnostics remain hidden by default.
+- PetTaskState type exists and is independent from any specific pet image.
+- MiniPetVisualState contract exists with fallbackBadge/fallbackEffect.
+- PetSkin supports optional stateAssetMap and fallbackMode.
+- Visual resolver handles missing skin assets safely.
+- MiniPetView consumes resolved visual state; no hardcoded gugu-specific state logic.
+- State visuals work for both gugu-default and professional-minimal.
+- Mini pet remains clean mascot-only (no text, no buttons, no checkmark, no card UI).
+- Drag/double-click/tray behavior unchanged.
+- No Tauri/backend/research logic changes.
 
 ### Phase 5-C: Onboarding / First-run MVP Flow
 
@@ -502,6 +536,18 @@ Phase 5-A is functionally complete with all 10 manual acceptance checks passed.
 - New user can understand what to do next.
 - Onboarding supports both cute companion style and more professional style.
 - The flow reinforces trust: evidence refs, local data, and uncertainty handling.
+
+### Phase 5-C1.0 Status: Implemented (2026-05-13)
+
+Phase 5-C1.0 delivered the first-run onboarding shell MVP:
+
+- `onboardingState.ts`: localStorage-backed first-run detection (`research_pet.onboarding_completed`), safe corruption fallback, markComplete/reset.
+- `OnboardingPage.tsx`: 6-step onboarding (Welcome, Persona with PersonaSelector reuse, Provider guidance, First PDF guidance, Trust explanation, Finish with persona-aware completion), skippable, persistent.
+- `App.tsx` integration: onboarding gate before MainApp; mini pet window and tray behavior unchanged.
+- No backend changes; no provider/import/reading/evidence logic changes.
+
+**Phase 5-C1.1 (future):** Wire live provider status into Provider step; wire document library state into First PDF step.
+**Phase 5-C2 (future):** Drag PDF onto desktop pet to import.
 
 ### Phase 5-D: Internal MVP Packaging Smoke
 

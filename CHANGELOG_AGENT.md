@@ -2,6 +2,56 @@
 
 > This file is a compressed memory log for Claude Code work. Update it after every task. Keep entries concise and factual.
 
+## 2026-05-13 — Phase 5-C1.0: First-run Onboarding Shell MVP (IMPLEMENTED)
+
+### Goal
+Create a first-run onboarding shell that guides new users through welcome, persona selection, provider configuration, PDF import, evidence-grounded reading explanation, and into the main app. Onboarding shell MVP — no backend, provider, import, reading, or evidence logic changes.
+
+### Files Changed
+- `apps/desktop/src/features/onboarding/onboardingState.ts`: NEW — localStorage-backed first-run detection. Key `research_pet.onboarding_completed`. Safe corruption fallback (invalid JSON / non-boolean → not completed). `isOnboardingCompleted()`, `markOnboardingComplete()`, `resetOnboardingForTesting()`.
+- `apps/desktop/src/features/onboarding/onboardingState.test.ts`: NEW — 11 tests: default false, stored true, corrupt JSON, non-boolean value, stored false, empty object, markComplete persists, reset removes, safe when no key, cross-restart persistence.
+- `apps/desktop/src/pages/OnboardingPage.tsx`: NEW — 6-step onboarding shell wrapped in PersonaProvider. Steps: Welcome (product intro + local data promise), Persona (reuses PersonaSelector), Provider (explain AI provider need, mention settings page), First PDF (explain import, mention document library), Trust (evidence-grounded reading, local storage, uncertainty handling), Finish (persona-aware completion, enter app). Skip available on all steps except Finish. Back navigation.
+- `apps/desktop/src/pages/OnboardingPage.test.tsx`: NEW — 14 tests: welcome renders, step indicator, persona step navigation, PersonaSelector renders, persona switch, skip button, skip persists, back navigation, full walk-through, finish persists, no back on welcome, no skip on finish, skip from persona, persona display name in finish.
+- `apps/desktop/src/App.tsx`: edit — imports OnboardingPage and isOnboardingCompleted. App component now checks onboarding state after pet mode detection but before MainApp; if onboarding not completed, renders OnboardingPage; onEnterApp sets state so MainApp renders. Mini pet window unaffected.
+
+### Design Decisions
+- OnboardingShell wraps PersonaProvider internally (same as PersonaSelector tests), so it works independently of MainApp's PersonaProvider.
+- Onboarding is a gate in App.tsx, not a page in the routing system — this keeps MainApp unchanged and avoids adding onboarding to the Page type union.
+- PersonaSelector is reused directly (imported component), not wrapped or modified.
+- Provider/First PDF steps are explanatory text only — they point users to the settings/library pages but don't embed live data. Live integration deferred to Phase 5-C1.1.
+- Skip/finish both persist completion via `markOnboardingComplete()` — once completed, onboarding never shows again unless manually reset.
+- localStorage key uses prefixed namespace (`research_pet.onboarding_completed`) consistent with existing persona key pattern.
+
+### Tests Run
+- Frontend: 192/192 (25 new onboarding + 167 existing), all pass
+- npx tsc --noEmit: clean (0 errors)
+- npx vite build: ok (57 modules)
+- git diff --check: clean
+
+### Acceptance Gate Status
+- First launch shows onboarding: PASS (tested via state module + OnboardingPage rendering)
+- Completed onboarding is persisted: PASS (tested via localStorage assertion)
+- User can skip onboarding: PASS (tested — skip button on every non-finish step)
+- User can choose persona during onboarding: PASS (tested — PersonaSelector renders and switches work)
+- Existing main app remains reachable: PASS (tested — skip/finish call onEnterApp → MainApp renders)
+- Mini pet/tray behavior unchanged: PASS (petMode check before onboarding gate)
+- No backend/API/research/evidence/provider/retrieval logic changes: PASS (frontend-only changes)
+- Frontend tests pass: PASS (192/192)
+- TypeScript passes: PASS (0 errors)
+- Vite build passes: PASS (57 modules)
+- git diff --check passes: PASS (clean)
+- PROJECT_MAP.md and CHANGELOG_AGENT.md updated: PASS
+
+### Remaining Risks
+- Onboarding steps are explanations only — no live provider status or document count shown within onboarding (Phase 5-C1.1)
+- Manual Tauri dev smoke pending for full dual-window onboarding experience
+- No backend onboarding API — completion is frontend-only localStorage (sufficient for MVP)
+
+### Next Recommended Phase 5 Step
+**Phase 5-C1.1 — Provider/Import Guidance Refinement.** Wire live provider status check into Provider step; show document count in First PDF step. OR **Phase 5-C2 — Drag PDF onto Desktop Pet.**
+
+---
+
 ## 2026-05-13 — Phase 5-A Closeout / Documentation & Git Hygiene
 
 ### Goal

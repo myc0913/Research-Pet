@@ -6,7 +6,9 @@ import { DocumentDetailPage } from "./pages/DocumentDetailPage";
 import { ProviderSettingsPage } from "./pages/ProviderSettingsPage";
 import { ProjectListPage } from "./pages/ProjectListPage";
 import { ProjectDetailPage } from "./pages/ProjectDetailPage";
+import { OnboardingPage } from "./pages/OnboardingPage";
 import { MiniPetView } from "./features/pet/MiniPetView";
+import { isOnboardingCompleted } from "./features/onboarding/onboardingState";
 
 /** Detect if running in the mini pet floating window. */
 function isMiniPetWindow(): boolean {
@@ -27,6 +29,7 @@ type Page =
 
 export function App() {
   const [petMode, setPetMode] = useState<boolean | null>(null);
+  const [onboardingDone, setOnboardingDone] = useState(() => isOnboardingCompleted());
 
   useEffect(() => {
     setPetMode(isMiniPetWindow());
@@ -40,6 +43,11 @@ export function App() {
   // Mini pet floating window — render only the pet companion
   if (petMode) {
     return <MiniPetView />;
+  }
+
+  // First-run onboarding — show before main app
+  if (!onboardingDone) {
+    return <OnboardingPage onEnterApp={() => setOnboardingDone(true)} />;
   }
 
   // Main research workspace window — normal routing

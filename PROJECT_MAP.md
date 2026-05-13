@@ -8,10 +8,10 @@
 | Field | Value |
 |---|---|
 | Current Phase | Phase 5 — Pet Persona System + User Connection + Internal MVP |
-| Current Milestone | Phase 5-B2: Mini Pet Task State Transport MVP — **IMPLEMENTED** |
+| Current Milestone | Phase 5-C1.0: First-run Onboarding Shell MVP — **IMPLEMENTED** |
 | Last Updated | 2026-05-13 |
-| Last Task | Phase 5-B2: Added petTaskState.ts store (localStorage transport, TTL, subscribe/publish), usePetTaskState.ts React hook, live state consumption in MiniPetView, task-state publishing wired into 4 sources (DocumentLibraryPage import, DocumentDetailPage/ReadingReport deep read, AskThisPaperChat ask, ArchiveSuggestion recommend) |
-| Current Risk Level | Low-medium: state transport working; done/error states auto-revert to idle after TTL; visual assets still placeholder-level; manual Tauri dev smoke required to verify cross-window transport in real dual-window setup |
+| Last Task | Phase 5-C1.0: Added onboardingState.ts (localStorage-backed first-run detection, safe corruption fallback), OnboardingPage.tsx (6-step onboarding: welcome, persona, provider guidance, first PDF guidance, trust explanation, finish), App.tsx integration (onboarding gate before MainApp, mini pet unaffected), 25 new onboarding tests, persona selector reuse within onboarding |
+| Current Risk Level | Low-medium: onboarding shell complete; provider/first-pdf steps are explanations only (not live integration); manual Tauri dev smoke pending for full dual-window onboarding experience |
 
 ## 1. Product Boundary Snapshot
 
@@ -185,7 +185,8 @@ Update this section after scaffolding.
 | pet panel | `apps/desktop/src/features/pet/PetPanel.tsx` | reusable pet layout container (persona header + PetStateDisplay + placeholder + children); full and compact modes | provider logic | done (Phase 5-A2) |
 | pet persona config | `apps/desktop/src/config/persona.ts` | persona type definitions, default copywriting, tone presets | research logic | superseded by features/pet/personaTypes.ts + copywriting.ts |
 | pet state display | `apps/desktop/src/features/pet/PetStateDisplay.tsx` | maps semantic task states (idle/loading/reading/thinking/done/warning/error etc.) to persona-driven messages via usePersona() hook | provider logic | done (Phase 5-B0) |
-| onboarding flow | `apps/desktop/src/pages/OnboardingPage.tsx` | first-run welcome, persona selection, provider guidance, first import guide | backend assumptions | planned (Phase 5-C) |
+| onboarding state | `apps/desktop/src/features/onboarding/onboardingState.ts` | localStorage-backed first-run detection (`research_pet.onboarding_completed`), safe corruption fallback, markComplete/reset | backend logic | done (Phase 5-C1.0) |
+| onboarding flow | `apps/desktop/src/pages/OnboardingPage.tsx` | 6-step onboarding shell: welcome, persona (reuses PersonaSelector), provider guidance, first PDF guidance, trust explanation, finish; skippable, persistent | backend assumptions, provider/import internals | done (Phase 5-C1.0) |
 
 ## 5. Tauri Module Map
 
@@ -579,16 +580,25 @@ Future reserved path:
 
 ### Onboarding / First-run Flow (Phase 5-C)
 
+Phase 5-C1.0 implemented — onboarding shell MVP:
+
 ```text
-First launch detected (no RP_APP_DATA_DIR/persona config)
-→ Welcome screen with pet introduction
-→ Persona style selection (cute/academic/minimal/energetic)
-→ Provider configuration guidance (explain why, help configure)
-→ First PDF import guidance (drag-drop, what to expect)
-→ Gugu explains evidence-grounded reading process
-→ First quick/deep reading path completed
-→ Onboarding complete → normal home page
+App launch → isOnboardingCompleted() check
+  ├─ false → OnboardingPage (6 steps, skippable)
+  │          1. Welcome: Research Pet introduction, local data promise
+  │          2. Persona: reuse existing PersonaSelector
+  │          3. Provider: explain AI provider need, link to settings
+  │          4. First PDF: explain import, point to document library
+  │          5. Trust: evidence-grounded reading, local storage, uncertainty
+  │          6. Finish: persona-aware completion, enter main app
+  │          Skip at any step → markOnboardingComplete() → enter app
+  └─ true → MainApp (normal routing, existing behavior)
 ```
+
+Onboarding completion persisted to `research_pet.onboarding_completed` in localStorage. Corrupt/invalid values fall back safely (treated as not completed). Mini pet floating window and tray behavior unaffected.
+
+Phase 5-C1.1 (future): wire live provider status check into Provider step; wire live document library into First PDF step; add first-reading-path completion.
+Phase 5-C2 (future): Drag PDF onto desktop pet to import.
 
 ### Internal MVP Packaging Smoke Flow (Phase 5-D)
 
@@ -1497,7 +1507,7 @@ The following 10 manual acceptance checks were verified in Windows Tauri dev:
 |---|---|---|
 | Visual assets still placeholder-level | Medium | Emoji/CSS only; no original SVG/pixel art pet assets exist |
 | Task-state visual feedback minimal | Medium | PetStateDisplay text messages exist; no visual differentiation between states (reading vs thinking same emoji) |
-| Onboarding not yet implemented | Medium | Phase 5-C deferred; new user has no guided first-run flow |
+| Onboarding steps are explanations only | Low | Provider and First PDF steps point users to settings/library but don't show live status/import within onboarding; refinement deferred to Phase 5-C1.1 |
 | Packaged installer smoke not yet completed | Medium | Phase 5-D deferred; Windows installer end-to-end not verified |
 | Native drag/double-click only manually verified | Low | Works in Windows Tauri dev; no automated GUI test |
 | Tray icon visibility depends on Windows notification area | Low | Verified on Windows 11; may behave differently on other versions |
@@ -1506,12 +1516,13 @@ The following 10 manual acceptance checks were verified in Windows Tauri dev:
 
 #### Next Recommended Step
 
-**Phase 5-C1 — First-run Onboarding Flow.** Build the first emotional connection: welcome → persona selection → provider setup → first PDF import → gugu explains reading → first success. The mini pet state visual contract, CSS effects, and task-state transport are all ready to support onboarding with live pet feedback. OR **Phase 5-B3 — Task-state QA and edge-case hardening.**
+**Phase 5-C1.1 — Provider/Import Guidance Refinement.** Wire live provider status check into the Provider onboarding step; show document count or empty-library prompt in the First PDF step. Keep it lightweight — explainer text → real data confirms what was explained. OR **Phase 5-C2 — Drag PDF onto Desktop Pet.** Enable drag-drop onto the mini pet window as an import entry point. OR **Phase 5-B3 — Task-state QA and edge-case hardening.**
 
 ## 13. Update Log
 
 | Date | Task | Summary | Tests | Remaining Risk |
 |---|---|---|---|---|
+| 2026-05-13 | Phase 5-C1.0 First-run Onboarding Shell MVP | Added onboardingState.ts (localStorage key `research_pet.onboarding_completed`, safe corruption fallback, markComplete/reset). Created OnboardingPage.tsx (6-step onboarding: Welcome, Persona (reuses PersonaSelector), Provider guidance, First PDF guidance, Trust explanation, Finish with persona-aware completion). Integrated into App.tsx (onboarding gate before MainApp, mini pet unaffected, skip persists). 25 new tests (11 onboardingState + 14 OnboardingPage). No backend changes; no provider/import/reading/evidence logic changes. | Frontend 192/192 (25 new + 167 existing), npx tsc --noEmit clean, npx vite build ok (57 modules), git diff --check clean | Onboarding steps are explanations only; provider/first-pdf steps don't show live data (deferred to Phase 5-C1.1); manual Tauri dev smoke pending for full dual-window experience. Next step: Phase 5-C1.1 provider/import guidance refinement, or Phase 5-C2 drag PDF onto pet. |
 | 2026-05-13 | Phase 5-A Closeout (Documentation & Git Hygiene) | Phase 5-A functionally complete. Two-surface product model recorded: Mini Floating Desktop Pet (mascot-only, draggable, double-click→focus main), Main Research Workspace Window, System Tray Control Center, In-app PetPanel. 10 manual acceptance checks passed (clean pet body, drag, double-click, tray icon, tray open/hide/show/exit, main close leaves pet alive, no extra taskbar icon). Reserved future feature: drag PDF onto pet to import. Remaining risks: visual assets placeholder-level, task-state visual feedback minimal, onboarding not yet implemented, packaged installer smoke pending. Next step: Phase 5-B1 Desktop Pet State Visual Feedback. | git status clean, git diff --check clean, npx tsc --noEmit passed, cargo fmt passed | No new code changes; documentation-only closeout. Manual acceptance verified outside sandbox with Windows Tauri dev. |
 | 2026-05-13 | Phase 5-B1 Mini Pet State Visual Contract & Fallback Accents | Added PetTaskState type (11 semantic states) to personaTypes.ts; defined MiniPetVisualState contract (glyph, fallbackBadge, fallbackEffect, priority, durationPolicy, ariaLabel, testId); extended PetSkin with optional stateAssetMap (PetTaskState keys) and fallbackMode (badge-overlay/effect-only/base-only); created petStateVisual.ts resolver with DEFAULT_STATE_VISUALS, three-tier glyph fallback, badge/effect resolution respecting fallbackMode; updated both built-in skins with PetTaskState keys; updated MiniPetView to accept optional state prop, consume resolved visual state, render tiny fallback badge/effect around pet body; updated PetPanel and PetPlaceholder to use resolver; petStateVisual.test.ts (32 new tests), MiniPetView.test.tsx updated (27 tests incl. state visual + both personas + interaction preservation), copywriting.test.ts updated with skin contract assertions. Docs corrected: Phase 5-B1 redefined as skin-agnostic state visual protocol before implementation. | Frontend 144/144 (32 new petStateVisual + 27 MiniPetView = 59 total pet), npx tsc --noEmit clean, npx vite build ok (53 modules), git diff --check clean | CSS effect classes (pet-effect-pulse etc.) defined but no keyframe CSS registered yet; real backend task state not wired to mini pet window; visual assets still placeholder-level; manual Tauri dev smoke required for badge/effect visual verification. Next step: Phase 5-B2 wire backend task state to mini pet, or Phase 5-C1 first-run onboarding. |
 | 2026-05-13 | Phase 5-B1.1 CSS-only Mini Pet Effect Polish | Added PET_EFFECT_CSS constant with @keyframes for all 6 effect classes: pet-effect-pulse (2s scale+opacity), pet-effect-float (3s translateY), pet-effect-blink (2.5s opacity), pet-effect-shake-soft (0.5s horizontal shake), pet-effect-glow (1.5s drop-shadow pulse), pet-effect-dim (static opacity 0.65 + desaturate). Injected via self-cleaning <style data-pet-effects> tag in MiniPetView useEffect. Supports prefers-reduced-motion: disables animations, applies static reduced alternatives. Effects are subtle (< 3px movement, < 0.35 opacity delta), no layout shift, no pointer-event interference. | Frontend 144/144, npx tsc --noEmit clean, npx vite build ok (53 modules), git diff --check clean | Real backend task state not yet wired to mini pet window; visual assets still placeholder-level; manual Tauri dev smoke required to verify effects appear on transparent window. Next step: Phase 5-B2 wire backend task state or Phase 5-C1 onboarding. |
