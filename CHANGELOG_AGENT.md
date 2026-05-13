@@ -82,6 +82,164 @@ Research Pet now uses a two-surface product model with four interaction layers:
 
 ---
 
+## 2026-05-13 — Phase 5-B1.1 / CSS-only Mini Pet Effect Polish (COMPLETED)
+
+### Goal
+Register CSS keyframes for the 6 effect classes (pet-effect-pulse, float, blink, shake-soft, glow, dim) defined in Phase 5-B1. Effects were assigned as className but had no CSS definitions, making them visual no-ops.
+
+### Files Changed
+- `apps/desktop/src/features/pet/MiniPetView.tsx`: edit — added `PET_EFFECT_CSS` constant with `@keyframes` for all 6 effects + `prefers-reduced-motion` media query; injects self-cleaning `<style data-pet-effects>` tag in useEffect mount, removes on unmount.
+- `PROJECT_MAP.md`: updated current status, next step, update log.
+- `CHANGELOG_AGENT.md`: this entry.
+
+### CSS Effects Added
+
+| Class | Keyframe | Duration | Behavior |
+|---|---|---|---|
+| `pet-effect-pulse` | `pet-pulse` | 2s ∞ | scale(0.95–1.0) + opacity(0.82–1.0) — loading/importing/parsing |
+| `pet-effect-float` | `pet-float` | 3s ∞ | translateY(-3px–0) — reading |
+| `pet-effect-blink` | `pet-blink` | 2.5s ∞ | opacity(0.7–1.0) with short blink — thinking |
+| `pet-effect-shake-soft` | `pet-shake-soft` | 0.5s once | translateX(±2px) decaying — warning/error |
+| `pet-effect-glow` | `pet-glow` | 1.5s ∞ | enhanced drop-shadow with teal accent — recommending/done |
+| `pet-effect-dim` | (static) | — | opacity 0.65, desaturate — resting |
+
+### Motion/UX Decisions
+- **Subtle motion**: maximum displacement is 3px (float), maximum scale change is 5% (pulse). No aggressive flashing.
+- **No layout shift**: all transforms use `transform` (compositor-only), no margin/padding/size changes.
+- **prefers-reduced-motion**: disables all animations, applies static reduced alternatives (slightly lower opacity for pulse/blink, static translateY for float, static glow filter).
+- **Self-cleaning**: `<style>` element removed on component unmount, tagged with `data-pet-effects` attribute.
+- **No pointer interference**: effects apply to the pet visual glyph div which has `pointerEvents: "none"`.
+- **Shake plays once**: short 0.5s duration, no repeat — avoids jittery feeling for warning/error states.
+
+### Tests / Checks
+- `npx vitest --run`: 144/144 passed (unchanged).
+- `npx tsc --noEmit`: clean.
+- `npx vite build`: successful (53 modules, 989ms).
+- `git diff --check`: clean.
+- `git status`: MiniPetView.tsx + docs modified only.
+
+### Acceptance Gate Status
+- [x] Existing effect classes now have CSS behavior.
+- [x] Effects are subtle and mascot-friendly (max 3px motion, max 35% opacity change).
+- [x] Mini pet remains clean body only (no text/buttons/checkmark/card).
+- [x] Drag/double-click/tray behavior unchanged.
+- [x] No Tauri source changes.
+- [x] No backend/API/research/evidence/provider/retrieval changes.
+- [x] Frontend tests pass (144/144).
+- [x] TypeScript passes.
+- [x] Vite build passes.
+- [x] `git diff --check` passes.
+- [x] Docs updated.
+
+### Remaining Risks
+- Real backend task state not yet wired to mini pet window (always shows idle).
+- Visual assets still placeholder-level (emoji/CSS characters only).
+- Manual Tauri dev smoke required to verify effects render correctly on transparent window.
+
+### Next Recommended Step
+**Phase 5-B2** — Wire backend task state to mini pet window, or **Phase 5-C1** — First-run Onboarding Flow.
+
+---
+
+## 2026-05-13 — Phase 5-B1 / Mini Pet State Visual Contract & Fallback Accents (IMPLEMENTED)
+
+### Goal
+Define and implement a skin-agnostic state visual contract for the mini desktop pet. Task states remain stable across persona/skin changes. Skins may provide state-specific assets but fallback badges/effects always work.
+
+### Files Changed
+- `apps/desktop/src/features/pet/personaTypes.ts`: edit — added `PetTaskState` type (11 semantic states), `FallbackBadge`/`FallbackEffect`/`DurationPolicy` types, `MiniPetVisualState` interface; updated `PetSkin` — `stateAssetMap` now `Partial<Record<PetTaskState, string>>` (optional), added `fallbackMode` field.
+- `apps/desktop/src/features/pet/petStateVisual.ts`: NEW — visual resolver with `DEFAULT_STATE_VISUALS` (badge+effect per state), three-tier glyph fallback (exact match → idle → `FALLBACK_GLYPH`), badge/effect resolution respecting `fallbackMode`, `resolveMiniPetVisualState()` main resolver. Safe for unknown state, null/undefined skin, empty stateAssetMap.
+- `apps/desktop/src/features/pet/copywriting.ts`: edit — updated both built-in skins with full PetTaskState keys; `GUGU_EMOJI_SKIN`: all 11 states map to "🐧", `fallbackMode: "badge-overlay"`; `PRO_MINIMAL_SKIN`: distinct characters per state (●/◐/○/✕/△), `fallbackMode: "effect-only"` (restrained, no badges).
+- `apps/desktop/src/features/pet/MiniPetView.tsx`: edit — added optional `state?: PetTaskState` prop (defaults to "idle"); uses `resolveMiniPetVisualState(taskState, skin)` instead of hardcoded `skin.stateAssetMap.idle ?? "🐧"`; renders fallback badge emoji (positioned bottom-right of pet body) and CSS effect class (`pet-effect-{name}`); all pointer arbitration/drag/double-click logic unchanged.
+- `apps/desktop/src/features/pet/PetStateDisplay.tsx`: edit — `TaskState` type now imported from personaTypes and re-exported; no local type definition.
+- `apps/desktop/src/features/pet/PetPanel.tsx`: edit — glyph lookup uses `resolveMiniPetVisualState()` instead of `skin.stateAssetMap[stateToMood(state)]`.
+- `apps/desktop/src/components/PetPlaceholder.tsx`: edit — glyph lookup uses resolver with mood-to-PetTaskState mapping ("happy" → "done").
+- `apps/desktop/src/features/pet/petStateVisual.test.ts`: NEW — 32 tests: all 11 states resolve, sparse/empty stateAssetMap fallback, null/undefined skin safe fallback, unknown state → idle, fallbackMode badge/effect control, getGlyph three-tier fallback, DEFAULT_STATE_VISUALS completeness.
+- `apps/desktop/src/features/pet/MiniPetView.test.tsx`: rewrite — 27 tests: preserves all 5-A behavior (9 tests), state visual contract (11 tests — importing/reading/thinking/error badges, done/idle no badge, no checkmark, no diagnostics, no hover buttons per state), interaction preservation with state prop (2 tests), both personas resolve state visuals (4 tests). Pointer events use native `dispatchEvent(MouseEvent + pointerId)` due to jsdom PointerEvent unavailability.
+- `apps/desktop/src/features/pet/copywriting.test.ts`: edit — updated skin assertions for fallbackMode, PetTaskState key coverage, state-specific glyphs.
+- `PROJECT_MAP.md`, `ROADMAP.md`, `ARCHITECTURE.md`, `CHANGELOG_AGENT.md`: updated with Phase 5-B1 implementation details, acceptance results, next step.
+
+### Design Decisions
+- **Skin-agnostic contract**: `PetTaskState` is semantic and independent from any specific pet image. Skins provide what they can; fallback handles the rest.
+- **Three-tier glyph fallback**: exact state match → idle glyph → hardcoded `FALLBACK_GLYPH` ("🐧"). No crash possible.
+- **fallbackMode**: `"badge-overlay"` (gugu: full accents), `"effect-only"` (pro-minimal: effects only, no badges), `"base-only"` (glyph only). Future custom skins can choose.
+- **Resolver in separate file**: `petStateVisual.ts` is pure logic, no React dependency. Both MiniPetView and PetPanel consume it.
+- **CSS effect classes only**: `pet-effect-pulse`, `pet-effect-float`, etc. applied as className. Actual keyframe definitions deferred — classes are harmless no-ops without CSS.
+- **Badge emojis are a MiniPetView rendering concern**: The resolver defines badge type ("book", "sparkle", etc.); MiniPetView maps these to emoji characters via a local lookup table. This keeps the data model clean.
+- **state prop on MiniPetView is optional**: Defaults to "idle" — no App.tsx changes needed. Future wiring can pass state through Tauri events or shared store.
+
+### State Visual Mapping
+| State | Badge | Effect | Gugu Glyph | Pro Glyph |
+|---|---|---|---|---|
+| idle | none | none | 🐧 | ● |
+| loading | 🔍 | pulse | 🐧 | ◐ |
+| importing | 📄 | pulse | 🐧 | ◐ |
+| parsing | 📁 | pulse | 🐧 | ◐ |
+| reading | 📖 | float | 🐧 | ◐ |
+| thinking | ✨ | blink | 🐧 | ◐ |
+| recommending | ✨ | glow | 🐧 | ◐ |
+| done | none | glow | 🐧 | ○ |
+| warning | ⚠️ | shake-soft | 🐧 | △ |
+| error | ❌ | shake-soft | 🐧 | ✕ |
+| resting | 💤 | dim | 🐧 | ○ |
+
+### Tests / Checks
+- `npx vitest --run`: 144/144 passed (32 petStateVisual + 27 MiniPetView + 85 existing) across 8 test files.
+- `npx tsc --noEmit`: clean, no errors.
+- `npx vite build`: successful (53 modules, 857ms).
+- `git diff --check`: clean, no whitespace errors.
+- `git status`: 10 modified + 2 new files, all in allowed scope.
+
+### Acceptance Gate Status
+- [x] Docs redefine B1 as skin-agnostic state visual contract, not current-penguin animation.
+- [x] `PetTaskState` type exists (11 semantic states).
+- [x] `MiniPetVisualState` contract exists with fallbackBadge/fallbackEffect.
+- [x] `PetSkin` supports optional `stateAssetMap` and `fallbackMode`.
+- [x] Visual resolver (`petStateVisual.ts`) exists and handles missing skin assets safely.
+- [x] `MiniPetView` consumes resolved visual state; no hardcoded gugu-specific state logic.
+- [x] State visuals work for both gugu-default and professional-minimal personas.
+- [x] Desktop pet remains clean mascot-only (no text, no buttons, no checkmark, no card UI).
+- [x] Drag/double-click behavior unchanged (verified by tests).
+- [x] No Tauri source changes.
+- [x] No backend/API/research/evidence/provider/retrieval changes.
+- [x] Frontend tests pass (144/144).
+- [x] TypeScript passes.
+- [x] Vite build passes.
+- [x] `git diff --check` passes.
+- [x] PROJECT_MAP.md / ROADMAP.md / ARCHITECTURE.md / CHANGELOG_AGENT.md updated.
+
+### Remaining Risks
+- CSS effect keyframes (`pet-effect-pulse`, `pet-effect-float`, etc.) not yet defined — classes are no-ops.
+- Real backend task state not wired to mini pet window — MiniPetView always shows "idle" in Tauri.
+- Visual assets still placeholder-level (emoji/CSS characters only).
+- Badge/effect visual quality not verified in Windows Tauri dev (manual smoke required).
+
+### Next Recommended Step
+**Phase 5-B2 — Wire Backend Task State to Mini Pet Window**, or **Phase 5-C1 — First-run Onboarding Flow**.
+
+---
+
+## 2026-05-13 — Phase 5-B1 Docs Correction (pre-coding)
+
+### Goal
+Correct Phase 5-B1 framing across all docs before implementation. Replace "add visual differentiation to gugu penguin" with "skin-agnostic Mini Pet State Visual Contract & Fallback Accents."
+
+### Files Changed
+- `PROJECT_MAP.md`: updated Next Recommended Step from "Desktop Pet State Visual Feedback" to "Mini Pet State Visual Contract & Fallback Accents" with skin-agnostic contract description.
+- `ROADMAP.md`: updated Phase 5-B scope and next step to define 5-B1 as skin-agnostic state visual protocol. Added Phase 5-B2 placeholder for future backend state wiring.
+- `ARCHITECTURE.md`: added "Mini Pet State Visual Contract (Phase 5-B1)" subsection under section 9-A documenting PetTaskState, MiniPetVisualState, resolveMiniPetVisualState resolver, PetSkin.fallbackMode, and fallback rules. Updated section 4.3a Mini Pet Window Rules to mention state visuals consumed through resolver.
+- `CHANGELOG_AGENT.md`: this entry.
+
+### Design Decisions
+- Phase 5-B1 is NOT "add animation to current gugu penguin." It is a reusable state visual contract.
+- `PetTaskState` is semantic and independent from any specific pet image.
+- `PetSkin.stateAssetMap` is optional — skins provide what they can, fallback handles the rest.
+- `MiniPetView` must not hardcode gugu-specific state rendering.
+- Default gugu can use cute visual style; professional/minimal can use restrained fallback accents.
+- Future custom persona/skin packs are not required to provide all state assets.
+
+---
+
 ## 2026-05-13 - Phase 5-A3.4 / Double-click and Drag Arbitration for Mini Pet
 
 ### Goal
