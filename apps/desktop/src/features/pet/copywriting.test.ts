@@ -140,11 +140,11 @@ describe("resolvePetCopy", () => {
 });
 
 describe("getPersonaSkin", () => {
-  it("returns emoji skin for default persona", () => {
+  it("returns PNG skin for default persona", () => {
     setActivePersona("gugu-default");
     const skin = getPersonaSkin();
-    expect(skin.id).toBe("gugu-emoji");
-    expect(skin.assetStyle).toBe("emoji");
+    expect(skin.id).toBe("gugu-default");
+    expect(skin.assetStyle).toBe("png");
     expect(skin.fallbackMode).toBe("badge-overlay");
     expect(skin.stateAssetMap?.idle).toBe("🐧");
   });
@@ -179,9 +179,9 @@ describe("getPersonaSkin", () => {
     expect(skin.stateAssetMap?.warning).toBe("△");
   });
 
-  it("falls back to emoji skin for unknown persona", () => {
+  it("falls back to gugu PNG skin for unknown persona", () => {
     const skin = getPersonaSkin("nonexistent");
-    expect(skin.id).toBe("gugu-emoji");
+    expect(skin.id).toBe("gugu-default");
   });
 });
 

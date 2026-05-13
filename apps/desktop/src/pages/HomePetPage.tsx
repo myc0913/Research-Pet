@@ -77,8 +77,22 @@ export function HomePetPage({ onEnterLibrary, onEnterSettings, onEnterProjects }
   }, []);
 
   return (
-    <div style={{ textAlign: "center", padding: "1.5rem" }}>
-      <PetPanel state={moodToTaskState(petState.mood)} title={APP_CONFIG.displayName}>
+    <div style={{
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+      justifyContent: "center",
+      padding: "1.5rem",
+      minHeight: "100%",
+    }}>
+      <div style={{
+        width: "100%",
+        maxWidth: 360,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+      }}>
+        <PetPanel state={moodToTaskState(petState.mood)} title={APP_CONFIG.displayName}>
         {status === "ready" && (
           <div>
             <button
@@ -129,6 +143,7 @@ export function HomePetPage({ onEnterLibrary, onEnterSettings, onEnterProjects }
           </div>
         )}
       </PetPanel>
+      </div>
 
       <div
         style={{

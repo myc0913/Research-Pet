@@ -47,11 +47,13 @@ def _ask_request(overrides=None):
     return base
 
 
-def _setup_mock_llm(mocker, content):
+def _setup_mock_llm(mocker, content, finish_reason="stop"):
     """Mock openai.AsyncOpenAI to return the given content."""
     mock_response = mocker.MagicMock()
-    mock_response.choices = [mocker.MagicMock()]
-    mock_response.choices[0].message.content = content
+    mock_choice = mocker.MagicMock()
+    mock_choice.message.content = content
+    mock_choice.finish_reason = finish_reason
+    mock_response.choices = [mock_choice]
     mock_client = mocker.MagicMock()
     mock_client.chat.completions.create = mocker.AsyncMock(return_value=mock_response)
     mocker.patch("openai.AsyncOpenAI", return_value=mock_client)
@@ -432,3 +434,175 @@ class TestAskEmptyDocument:
             json=_ask_request(),
         )
         assert resp2.status_code == 400
+
+
+# ── DeepSeek provider tests ───────────────────────────────────────
+
+
+class TestAskDeepSeek:
+    def test_deepseek_fenced_json(self, mocker, client):
+        """DeepSeek provider with fenced JSON returns success."""
+        doc = _import_and_parse(client)
+        doc_id = doc["document_id"]
+        eids = _get_evidence_ids(client, doc_id)
+
+        fenced = "```json\n" + _valid_answer_json(eids) + "\n```"
+        _setup_mock_llm(mocker, fenced)
+
+        resp = client.post(
+            f"/api/documents/{doc_id}/ask",
+            json=_ask_request({"provider_name": "deepseek", "model": "deepseek-chat", "debug": True}),
+        )
+        assert resp.status_code == 200, resp.text
+        data = resp.json()
+        assert data["answer_status"] == "answered"
+        assert data["diagnostics"]["provider_name"] == "deepseek"
+        assert "structured_mode" in data["diagnostics"]
+
+    def test_deepseek_malformed_json(self, mocker, client):
+        """DeepSeek provider malformed JSON returns controlled failure."""
+        doc = _import_and_parse(client)
+        doc_id = doc["document_id"]
+
+        _setup_mock_llm(mocker, "not valid json {{{")
+
+        resp = client.post(
+            f"/api/documents/{doc_id}/ask",
+            json=_ask_request({"provider_name": "deepseek", "model": "deepseek-chat"}),
+        )
+        assert resp.status_code == 400  # Ask returns 400 on failed status
+        data = resp.json()
+        assert "detail" in data
+
+
+# ── Extra prose around JSON ───────────────────────────────────────
+
+
+class TestAskProseAroundJson:
+    def test_prose_around_json_parsed(self, mocker, client):
+        """LLM output with prose around JSON is parsed when unambiguous."""
+        doc = _import_and_parse(client)
+        doc_id = doc["document_id"]
+        eids = _get_evidence_ids(client, doc_id)
+
+        valid_json = _valid_answer_json(eids)
+        prose_output = f"Here's the answer:\n{valid_json}\nHope that helps."
+        _setup_mock_llm(mocker, prose_output)
+
+        resp = client.post(
+            f"/api/documents/{doc_id}/ask",
+            json=_ask_request({"debug": True}),
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["answer_status"] == "answered"
+
+
+# ── Repair retry ──────────────────────────────────────────────────
+
+
+class TestAskRepairRetry:
+    def test_repair_retry_success(self, mocker, client):
+        """Schema-invalid JSON triggers repair retry that succeeds."""
+        doc = _import_and_parse(client)
+        doc_id = doc["document_id"]
+        eids = _get_evidence_ids(client, doc_id)
+
+        bad_json = json.dumps({
+            "answer": "An answer.",
+            "answerable": "not_a_bool",
+            "evidence_ids": eids[:1],
+            "confidence_note": "sufficient_context",
+        })
+        good_json = _valid_answer_json(eids)
+
+        bad_response = mocker.MagicMock()
+        bad_choice = mocker.MagicMock()
+        bad_choice.message.content = bad_json
+        bad_choice.finish_reason = "stop"
+        bad_response.choices = [bad_choice]
+
+        good_response = mocker.MagicMock()
+        good_choice = mocker.MagicMock()
+        good_choice.message.content = good_json
+        good_choice.finish_reason = "stop"
+        good_response.choices = [good_choice]
+
+        mock_client = mocker.MagicMock()
+        mock_client.chat.completions.create = mocker.AsyncMock(
+            side_effect=[bad_response, good_response]
+        )
+        mocker.patch("openai.AsyncOpenAI", return_value=mock_client)
+
+        resp = client.post(
+            f"/api/documents/{doc_id}/ask",
+            json=_ask_request({"debug": True}),
+        )
+        assert resp.status_code == 200, resp.text
+        data = resp.json()
+        assert data["answer_status"] == "answered"
+        assert data["diagnostics"]["retry_count"] == 1
+
+    def test_repair_retry_failure(self, mocker, client):
+        """Both initial and repair retry fail → controlled failure."""
+        doc = _import_and_parse(client)
+        doc_id = doc["document_id"]
+
+        bad_json = json.dumps({
+            "answer": "An answer.",
+            "answerable": "not_a_bool",
+            "evidence_ids": [],
+            "confidence_note": "sufficient_context",
+        })
+
+        bad_response = mocker.MagicMock()
+        bad_choice = mocker.MagicMock()
+        bad_choice.message.content = bad_json
+        bad_choice.finish_reason = "stop"
+        bad_response.choices = [bad_choice]
+
+        mock_client = mocker.MagicMock()
+        mock_client.chat.completions.create = mocker.AsyncMock(return_value=bad_response)
+        mocker.patch("openai.AsyncOpenAI", return_value=mock_client)
+
+        resp = client.post(
+            f"/api/documents/{doc_id}/ask",
+            json=_ask_request(),
+        )
+        assert resp.status_code == 400
+        data = resp.json()
+        assert "detail" in data
+
+
+# ── Language instruction ──────────────────────────────────────────
+
+
+class TestAskLanguageInstruction:
+    def test_prompt_contains_zh_cn_instruction(self):
+        """Ask This Paper system prompt injects zh-CN language instruction."""
+        from research_pet.services.ask_this_paper_service import _build_ask_system_prompt
+        prompt = _build_ask_system_prompt()
+        assert "Simplified Chinese" in prompt
+        assert "zh-CN" in prompt
+        assert "JSON keys" in prompt or "schema field names" in prompt
+        assert "excerpts" in prompt.lower() or "Excerpt" in prompt
+
+    def test_prompt_includes_json_schema(self):
+        """Ask prompt still includes the JSON schema."""
+        from research_pet.services.ask_this_paper_service import _build_ask_system_prompt
+        prompt = _build_ask_system_prompt()
+        assert "answer" in prompt
+        assert "answerable" in prompt
+        assert "evidence_ids" in prompt
+        assert "confidence_note" in prompt
+
+    def test_prompt_json_keys_in_english(self):
+        """Ask prompt references only English JSON keys."""
+        from research_pet.services.ask_this_paper_service import _build_ask_system_prompt
+        prompt = _build_ask_system_prompt()
+        assert "answer" in prompt
+        assert "answerable" in prompt
+        assert "evidence_ids" in prompt
+        assert "confidence_note" in prompt
+        # No translated JSON key names
+        assert "回答" not in prompt.split("answer")[0] if "回答" in prompt else True

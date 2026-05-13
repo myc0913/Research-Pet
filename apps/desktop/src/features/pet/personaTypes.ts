@@ -80,12 +80,29 @@ export type FallbackEffect =
 
 export type DurationPolicy = "persistent" | "temporary";
 
+/** How MiniPetView should render the main visual body. */
+export type VisualRenderMode = "glyph" | "image";
+
 /** Resolved visual state for the mini pet window.
  *  Produced by the resolver, consumed by MiniPetView. */
 export interface MiniPetVisualState {
   state: PetTaskState;
-  /** The main pet glyph/emoji to render. */
+  /** How to render the main pet body:
+   *  - "glyph": render glyph as text (emoji / CSS dot character).
+   *  - "image": render a static transparent image asset. */
+  visualMode: VisualRenderMode;
+  /** The main pet glyph/emoji to render (used when visualMode === "glyph"). */
   glyph: string;
+  /** Static transparent image asset URL (used when visualMode === "image"). */
+  imageSrc?: string;
+  /** Stable asset identifier for tests/diagnostics; not user-visible. */
+  imageAssetId?: string;
+  /** Accessible image label when visualMode === "image". */
+  imageAlt?: string;
+  /** When true, the image asset is a dedicated state image (not an idle fallback).
+   *  Gugu PNG skin uses this to hide the lower-right badge for states that
+   *  have their own PNG. */
+  imageIsDedicated?: boolean;
   /** Small accent icon shown near the pet body (e.g. book, sparkle). */
   fallbackBadge: FallbackBadge;
   /** CSS effect class to apply (e.g. pulse, float, glow). */
@@ -105,7 +122,7 @@ export interface MiniPetVisualState {
 export interface PetSkin {
   id: string;
   displayName: string;
-  assetStyle: "emoji" | "svg_placeholder" | "css_placeholder";
+  assetStyle: "emoji" | "png" | "css_placeholder";
   /** Per-state glyph mapping using PetTaskState keys.
    *  Skins may omit states; the resolver falls back to idle glyph then hardcoded default.
    *  Old PetMood keys ("idle", "loading", "error") are coincidentally valid PetTaskState values,

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiClient, type Project } from "../api/client";
 import { getPersonaCopywritingPack } from "../features/pet/copywriting";
+import { PetAvatar } from "../features/pet/PetAvatar";
 
 interface Props {
   onOpenProject: (id: string) => void;
@@ -134,7 +135,7 @@ export function ProjectListPage({ onOpenProject, onBack }: Props) {
       {/* Loading */}
       {status === "loading" && (
         <div style={{ textAlign: "center", padding: "2rem" }}>
-          <div style={{ fontSize: "2rem", animation: "bounce 1s infinite" }}>🐧</div>
+          <PetAvatar state="loading" size={40} layout="row-centered" />
           <p style={{ color: "#6b7f95" }}>{copy.loadingMessage}</p>
         </div>
       )}

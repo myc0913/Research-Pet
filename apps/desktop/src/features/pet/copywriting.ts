@@ -7,7 +7,7 @@ const GUGU_DEFAULT: PetPersona = {
   displayName: "咕咕小企鹅",
   speciesOrStyleFamily: "penguin",
   tone: "cute",
-  visualThemeId: "gugu-emoji",
+  visualThemeId: "gugu-default",
   motionSetId: "gugu-static",
   copywritingPackId: "gugu-cute",
   isDefault: true,
@@ -70,10 +70,10 @@ const PRO_MINIMAL_COPY: PetCopywritingPack = {
 
 // ── Built-in Skins (placeholder) ───────────────────────────────────
 
-const GUGU_EMOJI_SKIN: PetSkin = {
-  id: "gugu-emoji",
+const GUGU_PNG_SKIN: PetSkin = {
+  id: "gugu-default",
   displayName: "咕咕默认",
-  assetStyle: "emoji",
+  assetStyle: "png",
   fallbackMode: "badge-overlay",
   stateAssetMap: {
     idle: "🐧",
@@ -123,7 +123,7 @@ const copywritingPacks: Map<string, PetCopywritingPack> = new Map([
 ]);
 
 const skins: Map<string, PetSkin> = new Map([
-  [GUGU_EMOJI_SKIN.id, GUGU_EMOJI_SKIN],
+  [GUGU_PNG_SKIN.id, GUGU_PNG_SKIN],
   [PRO_MINIMAL_SKIN.id, PRO_MINIMAL_SKIN],
 ]);
 
@@ -182,8 +182,8 @@ export function getPersonaCopywritingPack(personaId?: string): PetCopywritingPac
 
 export function getPersonaSkin(personaId?: string): PetSkin {
   const persona = personaId ? personas.get(personaId) : getActivePersona();
-  if (!persona) return GUGU_EMOJI_SKIN;
-  return skins.get(persona.visualThemeId) ?? GUGU_EMOJI_SKIN;
+  if (!persona) return GUGU_PNG_SKIN;
+  return skins.get(persona.visualThemeId) ?? GUGU_PNG_SKIN;
 }
 
 export type CopyKey =

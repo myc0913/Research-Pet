@@ -14,7 +14,7 @@ const ALL_STATES: PetTaskState[] = [
   "thinking", "recommending", "done", "warning", "error", "resting",
 ];
 
-// Skin with all PetTaskState glyphs (like gugu-emoji)
+// Skin with all PetTaskState glyphs.
 const FULL_SKIN: PetSkin = {
   id: "test-full",
   displayName: "Test Full",
@@ -59,6 +59,14 @@ const BASE_ONLY_SKIN: PetSkin = {
   assetStyle: "emoji",
   fallbackMode: "base-only",
   stateAssetMap: { idle: "🐧" },
+};
+
+const GUGU_PNG_SKIN: PetSkin = {
+  id: "gugu-default",
+  displayName: "Gugu PNG",
+  assetStyle: "png",
+  fallbackMode: "badge-overlay",
+  stateAssetMap: { idle: "馃惂" },
 };
 
 function assertValidVisualState(vs: MiniPetVisualState, expectedState: PetTaskState) {
@@ -240,6 +248,87 @@ describe("resolveFallbackEffect respects mode", () => {
 
   it('returns "none" for base-only mode', () => {
     expect(resolveFallbackEffect("reading", BASE_ONLY_SKIN)).toBe("none");
+  });
+});
+
+// ── visualMode resolution ─────────────────────────────────────────────
+
+describe("visualMode resolution from skin.assetStyle", () => {
+  it('returns "image" when the gugu skin has assetStyle "png"', () => {
+    const vs = resolveMiniPetVisualState("idle", GUGU_PNG_SKIN);
+    expect(vs.visualMode).toBe("image");
+    expect(vs.imageAssetId).toBe("gugu_idle.png");
+  });
+
+  it('returns "glyph" when skin has assetStyle "emoji"', () => {
+    const vs = resolveMiniPetVisualState("idle", FULL_SKIN);
+    expect(vs.visualMode).toBe("glyph");
+  });
+
+  it('returns "glyph" when skin has assetStyle "css_placeholder"', () => {
+    const vs = resolveMiniPetVisualState("idle", IDLE_ONLY_SKIN);
+    expect(vs.visualMode).toBe("glyph");
+  });
+
+  it('returns "glyph" for null skin fallback', () => {
+    const vs = resolveMiniPetVisualState("idle", null);
+    expect(vs.visualMode).toBe("glyph");
+    expect(vs.glyph).toBe(FALLBACK_GLYPH);
+  });
+
+  it("falls back to glyph for an unknown png skin", () => {
+    const unknownPngSkin: PetSkin = {
+      id: "unknown-png",
+      displayName: "Unknown PNG",
+      assetStyle: "png",
+      fallbackMode: "badge-overlay",
+      stateAssetMap: { idle: "fallback" },
+    };
+    const vs = resolveMiniPetVisualState("reading", unknownPngSkin);
+    expect(vs.visualMode).toBe("glyph");
+    expect(vs.imageSrc).toBeUndefined();
+    expect(vs.glyph).toBe("fallback");
+  });
+});
+
+describe("gugu PNG asset mapping through visual state", () => {
+  it.each([
+    ["reading", "gugu_reading.png", "book", "float", true],
+    ["thinking", "gugu_thinking.png", "sparkle", "blink", true],
+    ["done", "gugu_success.png", "none", "glow", true],
+    ["warning", "gugu_error.png", "warning", "shake-soft", true],
+    ["error", "gugu_error.png", "error", "shake-soft", true],
+  ] as const)(
+    "maps %s to %s while preserving fallback protocol",
+    (state, assetId, badge, effect, dedicated) => {
+      const vs = resolveMiniPetVisualState(state, GUGU_PNG_SKIN);
+      expect(vs.visualMode).toBe("image");
+      expect(vs.imageAssetId).toBe(assetId);
+      expect(vs.fallbackBadge).toBe(badge);
+      expect(vs.fallbackEffect).toBe(effect);
+      expect(vs.imageIsDedicated).toBe(dedicated);
+    },
+  );
+
+  it.each([
+    ["importing", "file", "pulse", false],
+    ["parsing", "folder", "pulse", false],
+    ["recommending", "sparkle", "glow", false],
+  ] as const)("uses idle PNG plus fallback accent for %s", (state, badge, effect, dedicated) => {
+    const vs = resolveMiniPetVisualState(state, GUGU_PNG_SKIN);
+    expect(vs.visualMode).toBe("image");
+    expect(vs.imageAssetId).toBe("gugu_idle.png");
+    expect(vs.fallbackBadge).toBe(badge);
+    expect(vs.fallbackEffect).toBe(effect);
+    expect(vs.imageIsDedicated).toBe(dedicated);
+  });
+
+  it("idle state has dedicated image and no badge", () => {
+    const vs = resolveMiniPetVisualState("idle", GUGU_PNG_SKIN);
+    expect(vs.visualMode).toBe("image");
+    expect(vs.imageAssetId).toBe("gugu_idle.png");
+    expect(vs.imageIsDedicated).toBe(true);
+    expect(vs.fallbackBadge).toBe("none");
   });
 });
 

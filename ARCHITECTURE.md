@@ -513,6 +513,136 @@ Frontend pet state display → reads task state from backend response
                            → failure states always include next-action buttons
 ```
 
+### Mini Pet Visual Rendering & Asset Boundary (Phase 5-D0)
+
+The mini desktop pet visual is rendered using transparent PNG images for the default gugu persona. The rendering mode is determined by the skin's `assetStyle` and flows through the existing state visual contract:
+
+```text
+PetSkin.assetStyle === "png"
+  → MiniPetVisualState.visualMode = "image"
+  → resolvePetAssetForState() maps PetTaskState → PetImageAsset (gugu PNG)
+  → PetVisualRenderer renders <img> with transparent background, object-fit: contain
+  → CSS-only transitions and @keyframes for state changes
+
+PetSkin.assetStyle === "emoji" | "css_placeholder"
+  → MiniPetVisualState.visualMode = "glyph"
+  → renders glyph as text (emoji / CSS dot character)
+```
+
+**Gugu PNG assets** (`apps/desktop/src/assets/pet/gugu/`):
+- `gugu_idle.png`, `gugu_reading.png`, `gugu_thinking.png`, `gugu_success.png`, `gugu_error.png`
+- Project-owned original visual. Not copied from any existing game/anime/IP mascot.
+- All 5 PNGs share identical native dimensions (1254×1254) for consistent rendering.
+- **Note (Phase 5-D0.4-A):** All 5 PNGs confirmed transparent (Format32bppArgb, Alpha=0 at all corners/edges). User manually replaced opaque PNGs with transparent-background versions. Code path and renderer maintain transparent background (no white/card background in containers).
+
+**PetVisualRenderer** (`apps/desktop/src/features/pet/PetVisualRenderer.tsx`):
+- Shared renderer for MiniPetView, PetPanel, and PetPlaceholder.
+- Image mode: renders `<img>` with `object-fit: contain`, `background: transparent`, subtle drop-shadow, CSS opacity/transform transitions, `transform-origin: center bottom`, and per-state calibration (scale/translateY from `PET_IMAGE_CALIBRATION`).
+- Glyph mode: renders text glyph with drop-shadow and transitions.
+- Exposes `data-pet-visual-mode`, `data-pet-asset-id`, and `data-pet-image-dedicated` attributes for testing.
+
+**petVisualAssets.ts** (`apps/desktop/src/features/pet/petVisualAssets.ts`):
+- Imports approved gugu PNG assets as ES module imports.
+- `guguPetAssetMap`: maps PetImageAssetState → PetImageAsset (idle/reading/thinking/asking/done/success/warning/error → dedicated PNG; importing/parsing/recommending/loading/resting/archiving → idle fallback).
+- `hasDedicatedGuguAsset()`: returns true when the state has its own dedicated PNG (not idle fallback).
+- `PET_IMAGE_CALIBRATION`: per-state scale/translateY calibration table (neutral defaults).
+- Only applies to known gugu PNG skin IDs (`gugu-default`, `gugu-png`); returns null for all other skins.
+
+**VisualMode contract**: `MiniPetVisualState.visualMode: "glyph" | "image"` tells renderers whether to render a text glyph or a PNG image. The resolver sets it based on `resolvePetAssetForState()`. All consumers (MiniPetView, PetPlaceholder, PetPanel) use `PetVisualRenderer` for consistent rendering.
+
+**Badge policy (Phase 5-D0.3)**:
+- Gugu PNG states with dedicated images (`imageIsDedicated === true`) hide the lower-right fallback badge.
+- Gugu PNG states using idle fallback (importing/parsing/recommending) keep the existing badge + effect.
+- Professional-minimal and other non-PNG skins are unaffected.
+
+**Rules**:
+- No external/remote image assets, runtime downloads, or third-party IP.
+- State fallback badges/effects still work identically regardless of visualMode.
+- Skins with `assetStyle: "png"` still supply a `stateAssetMap` for glyph fallback safety.
+- Unknown non-gugu skins with `assetStyle: "png"` fall back to glyph rendering.
+- No Live2D/Rive/Lottie animation runtime.
+- CSS-only transitions and @keyframes only; no JS animation state machine.
+
+### Pet Surface Layout Contract (Phase 5-D0.4-A3)
+
+Pet image rendering and pet surface layout are different responsibilities. `PetVisualRenderer` is a low-level visual renderer (image/glyph only, transparent background, object-fit, calibration, CSS transitions). It must never impose global page-layout decisions. `PetAvatar` owns surface layout intent via an explicit `layout` prop.
+
+**Layout variants (PetAvatar `layout` prop):**
+
+| Variant | Behavior | CSS | Use case |
+|---|---|---|---|
+| `inline-tight` (default) | Icon sits inline next to text in a flex row | `display: inline-flex; flexShrink: 0` | "咕咕说" narration rows, answer pet messages |
+| `row-centered` | Icon above text in a centered status block | `display: inline-flex` | Generating/loading states (parent uses `textAlign: center`) |
+| `home-centered` | Large centered mascot | `display: inline-flex` | Home page via PetPanel (parent uses `justifyContent: center`) |
+
+**Surface-to-variant mapping:**
+- HomePetPage → PetPanel → PetVisualRenderer (home-centered via PetPanel's `display:flex; justifyContent:center`)
+- ReadingReport "咕咕说" narration → PetAvatar `layout="inline-tight"` in flex row
+- ReadingReport generating/loading → PetAvatar `layout="row-centered"` in `textAlign:center` container
+- AskThisPaperChat answer/insufficient → PetAvatar `layout="inline-tight"` in flex row
+- AskThisPaperChat loading → PetAvatar `layout="row-centered"` in `textAlign:center` container
+- Onboarding welcome/finish → PetAvatar `layout="row-centered"`
+- DocumentDetailPage summarizing → PetAvatar `layout="row-centered"`
+- ProjectListPage loading → PetAvatar `layout="row-centered"`
+
+**Forbidden patterns:**
+- `marginLeft: auto` / `marginRight: auto` in `PetVisualRenderer` (global layout leak)
+- `width: 100%` centering wrapper in `PetVisualRenderer`
+- Full-width centered block wrapper for inline narration rows
+- Raw 🐧 emoji placeholders
+- Old inline SVG / `GuguPenguinVisual` path
+- Implicit layout behavior without an explicit `layout` prop on `PetAvatar`
+
+### Pet Asset Usage Contract (Phase 5-D0.4-A4)
+
+All pet visual assets and rendering paths must follow this contract to avoid inconsistent rendering and future regressions.
+
+**1. Asset directory:**
+```
+apps/desktop/src/assets/pet/<persona-or-skin-id>/
+```
+Example: `apps/desktop/src/assets/pet/gugu/gugu_idle.png`
+
+**2. Asset naming:** `<persona>_<state>.png` — `idle`, `reading`, `thinking`, `success`, `error`. Pages must not invent arbitrary state file names.
+
+**3. Art resource quality:**
+- Transparent PNG (Format32bppArgb, Alpha channel)
+- Same canvas size within one persona pack
+- Centered subject, consistent baseline
+- No text, UI frame, card, checkmark, or badge baked into the image
+- Dark and light background readable
+- Original, non-third-party, IP-safe
+
+**4. Rendering chain:**
+```text
+Page/Component → PetAvatar (layout variant)
+              → petVisualAssets resolver (petVisualAssets.ts)
+              → PetVisualRenderer (layout-neutral image/glyph)
+```
+Pages/components must never directly import pet PNG assets.
+
+**5. Import rule:** Only `petVisualAssets.ts` may import pet PNG files. All other modules go through the rendering chain.
+
+**6. Placeholder prohibition:**
+Do not use in user-facing UI:
+- Raw 🐧 emoji
+- Old inline SVG / `GuguPenguinVisual`
+- Ad hoc handwritten pet placeholders
+- Direct `<img src={guguIdleSrc} />` in pages
+
+**Allowed exceptions:**
+- `FALLBACK_GLYPH` constant in `petStateVisual.ts` (ultimate safety net)
+- `PetSkin.stateAssetMap` glyph fallbacks (never rendered when PNG mode is active)
+- `PersonaSelector` uses `PetAvatar` with explicit `personaId` prop (not raw emoji)
+
+**7. Migration rule for new pet surfaces:**
+When adding a pet visual to a new surface:
+1. Identify the surface type (home mascot / inline narration / centered status / minimal)
+2. Choose the explicit `PetAvatarLayout` variant
+3. Use `<PetAvatar layout="..." state="..." size={N} />` — never import PNGs directly
+4. Add/update a focused test
+5. Update the surface-to-variant mapping in this document
+
 ### Mini Pet State Visual Contract (Phase 5-B1)
 
 The mini desktop pet uses a skin-agnostic state visual protocol to keep state semantics stable across persona/skin changes:
@@ -621,3 +751,120 @@ Before claiming completion, Claude Code must check:
 - Did any user-facing string bypass the PetCopywritingPack?
 - Did PROJECT_MAP.md reflect the true current structure?
 ```
+
+## 12. Provider Structured Output Contract
+
+All LLM providers must route output through a shared parse/validate/repair pipeline before reaching user-visible state.
+
+### 12.1 Mandatory Pipeline
+
+```text
+provider adapter
+→ raw response + diagnostics (ChatResult)
+→ shared JSON extraction (llm_json.parse_llm_json)
+→ schema validation (Pydantic model construction)
+→ (optional) repair retry (max 1, with validation error summary)
+→ controlled failure or validated DTO
+```
+
+### 12.2 Structured Output Strategy
+
+- **json_object mode**: Enabled by default for providers known to support `response_format={"type": "json_object"}` (OpenAI, DeepSeek, LongCat). Prompt-only fallback via `chat_completion_with_repair()`.
+- **Custom providers**: Default to prompt-only JSON instructions.
+- **Provider-specific capabilities** are checked via `_supports_json_object()` — do not blindly enable for unknown providers.
+
+### 12.3 JSON Parse/Repair Rules
+
+The shared utility `core/llm_json.py` must be used by all three LLM pipelines (quick summary, deep reading, ask this paper). Inline fence-stripping + `json.loads()` is forbidden.
+
+Safe behaviors:
+- Strip markdown code fences (```json ... ```).
+- Extract first valid JSON object from prose when exactly one `{...}` region exists.
+- Unwrap common safe wrappers (`{"result": {...}}`, `{"data": {...}}`, `{"answer": {...}}`) only when they are the sole key.
+- Detect truncation (unclosed braces/brackets/strings).
+
+Must reject:
+- Ambiguous multiple JSON blocks (two or more `{...}` regions that both parse).
+- Incomplete/truncated JSON that cannot be parsed.
+- Guessed or invented evidence_ids.
+
+### 12.4 Repair Retry
+
+On parse or Pydantic validation failure:
+- Run at most **one** repair retry.
+- Provide the schema validation error summary.
+- Require output JSON only — no markdown, no extra text.
+- Do NOT ask the model to invent missing evidence.
+- If repair fails, return controlled failure with user-friendly message.
+
+### 12.5 Diagnostics
+
+For provider failures, diagnostics must distinguish:
+- `provider_call_attempted`
+- `provider_call_succeeded`
+- `provider_name`
+- `structured_mode` (json_object / prompt_only / repair_retry)
+- `attempted_modes`
+- `retry_count`
+- `parse_error_type` (none / markdown_fence_stripped / json_decode_error / no_json_found / ambiguous_multiple_json / truncation_detected / wrapper_unwrapped)
+- `validation_error_type` (none / pydantic_validation_error)
+- `finish_reason` (if available)
+- `truncation_hint` (if suspected)
+- `raw_output_excerpt` (capped at ~500 chars, for developer diagnostics only)
+- `fallback_used`
+- `user_visible_error_code`
+
+Diagnostics are stored in the service response but must NOT be displayed in normal user UI. The frontend must gate diagnostic display behind debug flags or collapsible developer panels.
+
+### 12.6 Forbidden
+
+- Raw LLM text directly rendered as verified report.
+- Unvalidated JSON reaching user-visible state.
+- Removing schema validation to make a provider pass.
+- Storing malformed provider output as a successful report.
+- More than one repair retry.
+- Silent evidence fabrication during repair.
+
+## 13. Response Language Preference Contract
+
+Controls the output language for all LLM-generated user-facing text.
+
+### 13.1 Central Contract
+
+Module: `core/response_language.py`
+
+- `DEFAULT_RESPONSE_LANGUAGE = "zh-CN"` — current default, the only supported value.
+- `ALLOWED_LANGUAGES = {"zh-CN"}` — English (`en-US`) is NOT exposed yet.
+- `build_response_language_instruction(language)` — returns the language instruction string for injection into system prompts.
+
+### 13.2 Language Rules for zh-CN
+
+- User-facing explanations, summaries, analysis, pet narration, and error fallback copy MUST be in Simplified Chinese.
+- Preserve: paper title, author names, venue, DOI, equations, variable names, evidence IDs, chunk IDs, page refs — exactly as they appear.
+- Evidence excerpts MUST keep their original language — do NOT translate them.
+- JSON keys and schema field names MUST remain in English — do NOT translate them.
+- If the paper is in English, explain in Chinese but cite original English evidence excerpts.
+
+### 13.3 Scope
+
+Applied to all LLM-generated user-facing paths:
+- Quick reading / quick summary
+- Deep reading report
+- Pet narration (if generated by LLM)
+- Ask This Paper answer
+- Provider failure user-facing explanation (if generated through shared fallback)
+
+### 13.4 Future Language Switching
+
+- English (`en-US`) may be added later by expanding `ALLOWED_LANGUAGES`.
+- Changing response language affects only newly generated quick/deep/ask results.
+- Existing reports must be regenerated — no midstream translation.
+- If language switching is introduced, the onboarding/settings should note this policy.
+
+### 13.5 Forbidden
+
+- Translating paper title, author names, DOI, venue, equations, or other identifiers.
+- Translating JSON schema field names or JSON keys.
+- Force-translating evidence excerpts.
+- Auto-translating existing reports when language preference changes.
+- Exposing English as a selectable option before explicit approval.

@@ -12,6 +12,7 @@ import type {
   FallbackBadge,
   FallbackEffect,
 } from "./personaTypes";
+import { resolvePetAssetForState, hasDedicatedGuguAsset } from "./petVisualAssets";
 
 // ── Default visual mapping (badge + effect per state) ─────────────────
 
@@ -116,9 +117,16 @@ export function resolveMiniPetVisualState(
   const safeState: PetTaskState =
     state in DEFAULT_STATE_VISUALS ? state : "idle";
 
+  const imageAsset = resolvePetAssetForState(safeState, safeSkin);
+
   return {
     state: safeState,
+    visualMode: imageAsset ? "image" : "glyph",
     glyph: getGlyph(safeState, safeSkin),
+    imageSrc: imageAsset?.src,
+    imageAssetId: imageAsset?.assetId,
+    imageAlt: imageAsset?.alt,
+    imageIsDedicated: hasDedicatedGuguAsset(safeState, safeSkin),
     fallbackBadge: resolveFallbackBadge(safeState, safeSkin),
     fallbackEffect: resolveFallbackEffect(safeState, safeSkin),
     priority: 0,

@@ -2,6 +2,361 @@
 
 > This file is a compressed memory log for Claude Code work. Update it after every task. Keep entries concise and factual.
 
+## 2026-05-14 — Phase 5-C Hotfix: DeepSeek Structured Output Stability + Response Language Contract (IMPLEMENTED)
+
+### Goal
+Fix DeepSeek provider unstable JSON output (malformed JSON, markdown fences, extra prose, schema-incompatible fields) in deep reading and Ask This Paper. Introduce a centralized Response Language Preference contract with zh-CN default. No pet UI, Tauri, or frontend changes.
+
+### A. Shared JSON Extraction/Repair Utility (`core/llm_json.py`)
+- `strip_markdown_fences()` — strips ```json / ``` fences, handles trailing fence on same line.
+- `extract_json_object()` — finds balanced `{...}` regions in prose, tries each as JSON. Rejects ambiguous multiple JSON blocks. Detects truncation via brace/bracket/string depth.
+- `unwrap_common_wrappers()` — unwraps `{"result": {...}}`, `{"data": {...}}`, `{"answer": {...}}` only when sole key.
+- `detect_truncation()` — checks for unclosed braces/brackets/strings.
+- `parse_llm_json()` — main entry returning `(parsed_dict | None, ParseDiagnostics)`.
+- `ParseDiagnostics` dataclass — `parse_error_type` (none/markdown_fence_stripped/json_decode_error/no_json_found/ambiguous_multiple_json/truncation_detected/wrapper_unwrapped), `validation_error_type`, `retry_count`, `attempted_modes`, `structured_mode`, `finish_reason`, `truncation_hint`, `raw_output_excerpt` (capped ~500 chars).
+- `build_repair_prompt()` — builds repair retry prompt with schema + error summary. Does NOT ask model to invent evidence.
+
+### B. Response Language Preference Contract (`core/response_language.py`)
+- `DEFAULT_RESPONSE_LANGUAGE = "zh-CN"` — current default, only supported value.
+- `ALLOWED_LANGUAGES = {"zh-CN"}` — English NOT exposed.
+- `build_response_language_instruction(lang)` — returns zh-CN instruction: user-facing text in Simplified Chinese, preserve paper titles/authors/DOI/equations/evidence IDs, evidence excerpts in original language, JSON keys/schema fields in English.
+- `is_allowed_language()` / `get_response_language()`.
+
+### C. LLM Client Update (`providers/llm_client.py`)
+- `ChatResult` dataclass — `content`, `finish_reason`, `provider_name`, `model`, `structured_mode`, `diagnostics`.
+- `response_format` parameter — defaults to `{"type": "json_object"}` for known-compatible providers (OpenAI, DeepSeek, LongCat) via `_supports_json_object()`.
+- `chat_completion_with_repair()` — json_object→prompt_only fallback wrapper.
+- Provider error diagnostics track `provider_call_attempted/succeeded`, `structured_mode`, `attempted_modes`, `finish_reason`, `truncation_hint`.
+
+### D. Service Pipeline Updates
+All three pipelines (summarize, reading report, ask) updated identically:
+1. **System prompts** built dynamically via `_build_*_system_prompt()` functions that inject zh-CN language instruction.
+2. **JSON parsing** uses shared `parse_llm_json()` instead of inline fence-stripping + `json.loads()`.
+3. **Repair retry**: On parse or Pydantic validation failure, at most one repair retry with schema error summary.
+4. **Diagnostics**: `parse_error_type`, `validation_error_type`, `retry_count`, `provider_name`, `structured_mode` recorded in response diagnostics. Raw output excerpt hidden from normal UI.
+5. **Prompt builders**: `_build_summary_system_prompt()`, `_build_reading_system_prompt()`, `_build_ask_system_prompt()` — each injects `build_response_language_instruction()`.
+
+### E. Files Changed
+**New files:**
+- `apps/backend/research_pet/core/llm_json.py` — shared JSON extraction/repair utility (275 lines)
+- `apps/backend/research_pet/core/response_language.py` — response language contract (100 lines)
+- `apps/backend/tests/test_llm_json.py` — 32 tests for JSON utility
+- `apps/backend/tests/test_response_language.py` — 11 tests for language contract
+
+**Modified files:**
+- `apps/backend/research_pet/providers/llm_client.py` — ChatResult, response_format, chat_completion_with_repair
+- `apps/backend/research_pet/services/summarize_service.py` — shared parser, language instruction, repair retry, diagnostics
+- `apps/backend/research_pet/services/reading_report_service.py` — shared parser, language instruction, repair retry, diagnostics
+- `apps/backend/research_pet/services/ask_this_paper_service.py` — shared parser, language instruction, repair retry, diagnostics
+- `apps/backend/research_pet/services/provider_service.py` — ChatResult.content access
+- `apps/backend/tests/test_summary.py` — +14 new tests (DeepSeek, prose+JSON, repair retry, diagnostics, language)
+- `apps/backend/tests/test_reading_report.py` — +14 new tests (same categories)
+- `apps/backend/tests/test_ask_this_paper.py` — +8 new tests (same categories)
+- `apps/backend/tests/test_provider.py` — mock finish_reason update
+- `apps/backend/tests/test_provider_profiles.py` — mock finish_reason update (3 locations)
+- `ARCHITECTURE.md` — Section 12 (Provider Structured Output Contract) + Section 13 (Response Language Preference Contract)
+- `PROJECT_MAP.md` — Phase 5-C Hotfix status, new module entries, changelog entry
+- `ROADMAP.md` — Phase 5-C Hotfix description
+
+### F. Tests
+- **Utility tests**: 52/52 pass (test_llm_json.py 41 + test_response_language.py 11)
+- **Service tests**: 70/70 pass (test_summary.py 17 + test_reading_report.py 27 + test_ask_this_paper.py 26)
+- **Provider/health tests**: 27/27 pass (unchanged)
+- **Full backend suite**: 227/227 pass
+- **No frontend tests changed** (no frontend code modified)
+
+### G. Non-Goals / Explicitly Not Changed
+- No pet UI, Tauri, frontend, or packaging changes.
+- No English language option exposed.
+- No translation of evidence excerpts.
+- No weakening of evidence requirements.
+- No real DeepSeek API smoke testing (requires opt-in DEEPSEEK_API_KEY).
+- No removal of schema validation.
+- No LangChain/LangGraph/Celery/MCP/scheduler additions.
+
+### H. Known Limitations
+- DeepSeek `json_object` mode is enabled by default based on API documentation; not verified with real API calls.
+- Repair retry is bounded at 1 attempt; persistent schema violations will fail.
+- zh-CN only; English selection is future work.
+- Existing reports need regeneration to adopt language policy.
+- `raw_output_excerpt` stored in diagnostics but gated behind debug flag for user visibility.
+
+## 2026-05-13 — Phase 5-D0.4-A: Pet Surface Audit + Runtime Persona Sync (IMPLEMENTED)
+
+### Goal
+Fix manual QA blocker issues found after D0.3: old emoji placeholders in main-window pet surfaces, home page showing success as default, opaque PNG white matte, and runtime persona switch not updating the already-running mini pet window.
+
+### Transparent PNG Verification
+- All 5 PNGs: Format32bppArgb, Alpha channel present, Alpha=0 at all 4 corners + 4 edge midpoints.
+- User manually replaced opaque PNGs with transparent-background versions. No code-based background removal.
+
+### Pet Surface Audit — 11 🐧 Instances Eliminated
+Created `PetAvatar` shared component wrapping `PetVisualRenderer`. Replaced:
+- ReadingReport.tsx: loading-existing (🐧→PetAvatar loading), generating (🐧→PetAvatar reading), PetNarrationCard (🐧→PetAvatar done)
+- AskThisPaperChat.tsx: loading (🐧→PetAvatar thinking), AnswerDisplay icon (🐧→PetAvatar done), InsufficientEvidence icon (🐧→PetAvatar warning)
+- OnboardingPage.tsx: WelcomeStep (🐧→PetAvatar idle), FinishStep (🐧✨/●✓→PetAvatar done)
+- DocumentDetailPage.tsx: summarizing (🐧→PetAvatar reading)
+- ProjectListPage.tsx: loading (🐧→PetAvatar loading)
+- PersonaSelector tone indicator kept as-is (selector decoration, not pet surface).
+
+### Home Page Default Idle + Alignment
+- `getBackendStatusMood` ready case: mood "happy"→"idle", message doneMessage→idleMessage.
+- HomePetPage: flexbox centering wrapper + max-width 360px for alignment stabilization.
+
+### Runtime Cross-Window Persona Sync
+- **Root cause**: PersonaContext storage event handler only updated persona state, not copywritingPack/skin.
+- **Fix**: handler now updates all three; `setPersona` emits sync notification via `notifyPetPersonaChanged`.
+- **personaSync.ts**: `notifyPetPersonaChanged()` (CustomEvent dispatch), `subscribePetPersonaChanged()` (CustomEvent listen), `shouldHideMiniPet()` (visibility policy).
+- MiniPetView visual updates immediately when persona changes in main window.
+
+### Professional-Minimal Mini Pet Hide Policy
+- MiniPetView: `useEffect` on `persona.id` calls `getCurrentWindow().hide()` for professional-minimal, `getCurrentWindow().show()` for gugu/default.
+- Tray show/hide/exit unchanged. Edge case: tray Show Pet may briefly show professional-minimal pet (non-blocking).
+- No new minimal renderer created; no Rust changes needed.
+
+### Files Created
+- `PetAvatar.tsx` — shared inline pet visual component
+- `PetAvatar.test.tsx` — 11 tests
+- `personaSync.ts` — runtime cross-window sync module
+- `personaSync.test.ts` — 10 tests
+
+### Files Modified
+- `PersonaContext.tsx` — storage handler fixes, setPersona sync
+- `MiniPetView.tsx` — prof-minimal visibility effect, subscribe
+- `PetState.ts` — idle default (was happy)
+- `PetState.test.ts` — idle assertion update
+- `HomePetPage.tsx` — alignment wrapper
+- `ReadingReport.tsx` — 3 🐧→PetAvatar
+- `AskThisPaperChat.tsx` — 3 🐧→PetAvatar
+- `OnboardingPage.tsx` — 2 🐧→PetAvatar
+- `DocumentDetailPage.tsx` — 1 🐧→PetAvatar
+- `ProjectListPage.tsx` — 1 🐧→PetAvatar
+- `MiniPetView.test.tsx` — 6 new D0.4-A tests
+
+### Tests Run
+- `npx tsc --noEmit`: PASS (clean)
+- `npx vitest run src/features/pet/`: PASS (284/284, 11 test files)
+- `npm run build`: PASS (999ms, all 5 PNGs in dist)
+- `git diff --check`: PASS (clean)
+
+### Non-Goals (Not Changed)
+- No backend/provider/reading/evidence/retrieval/import/packaging changes.
+- No DeepSeek provider JSON/schema fixes.
+- No animation/Live2D/Rive/Lottie.
+- No new config. No Rust/Tauri changes.
+- No skin marketplace/editor. No custom skin import.
+
+### Remaining Risks
+- Runtime sync uses localStorage storage events — needs real Tauri desktop validation.
+- Professional-minimal hide/show needs desktop smoke.
+- Tray Show Pet may briefly show professional-minimal pet (documented edge case).
+- DeepSeek provider structured output instability remains separate (Phase 5-C Hotfix).
+
+## 2026-05-13 — Phase 5-D0.4-A4: Provider Pet Migration + Pet Asset Usage Contract (IMPLEMENTED)
+
+### Goal
+Migrate the last remaining raw 🐧 emoji (PersonaSelector decoration) to the unified PetAvatar system, and formalize a strict Pet Asset Usage Contract to prevent future inconsistent rendering paths.
+
+### Provider/Settings Migration
+- Added `personaId` prop to `PetAvatar` — resolves skin for a specific persona instead of the active persona context.
+- Replaced `PersonaSelector` raw emoji `{p.tone === "cute" ? "🐧" : "●"}` with `<PetAvatar personaId={p.id} state="idle" size={28} layout="inline-tight" />`.
+- Each persona option now shows its actual PNG/glyph visual.
+
+### Pet Asset Usage Contract (ARCHITECTURE.md)
+- **Asset directory:** `assets/pet/<persona-or-skin-id>/`
+- **Asset naming:** `<persona>_<state>.png` (idle, reading, thinking, success, error)
+- **Art quality:** Transparent PNG, same canvas size, centered subject, no baked text/UI
+- **Rendering chain:** Page → PetAvatar → petVisualAssets → PetVisualRenderer (never direct PNG imports in pages)
+- **Placeholder prohibition:** No raw 🐧, no inline SVG, no ad hoc placeholders
+- **Migration rule:** Identify surface type → choose layout variant → use PetAvatar → add test → update docs
+
+### Files Changed
+- `PetAvatar.tsx` — added `personaId` prop
+- `PersonaSelector.tsx` — 🐧/● → PetAvatar with personaId
+- `PetAvatar.test.tsx` — 3 new personaId override tests
+- `ARCHITECTURE.md` — Pet Asset Usage Contract section
+- `PROJECT_MAP.md`, `CHANGELOG_AGENT.md`
+
+### Tests
+30/30 pass (PetAvatar 20 + PersonaSelector 8). All PersonaSelector tests pass unchanged. `npx tsc --noEmit` clean. `npm run build` ok. `git diff --check` clean.
+
+## 2026-05-13 — Phase 5-D0.4-A3: Pet Surface Layout Contract & Alignment Stabilization (IMPLEMENTED)
+
+### Goal
+Fix process/loading state pet icon alignment after A2 removed global centering. Define a stable layout contract to prevent future bouncing between "everything centered" and "everything left-aligned."
+
+### Fix
+- Added `PetAvatarLayout` type with three variants: `inline-tight` (default, `inline-flex; flexShrink:0`), `row-centered` (`inline-flex`), `home-centered` (`inline-flex`).
+- `PetAvatar` passes `display: inline-flex` style to `PetVisualRenderer` per variant, making the icon inline-level so `textAlign:center` parents can center it.
+- Updated all 10 PetAvatar call sites with explicit `layout` prop.
+- `PetVisualRenderer` confirmed layout-neutral — no global margin:auto, no width:100% layout.
+- ARCHITECTURE.md: added Pet Surface Layout Contract section with variant table and forbidden patterns.
+
+### Files Changed
+- `PetAvatar.tsx` — layout prop, `PetAvatarLayout` type, per-variant style map
+- `PetAvatar.test.tsx` — 9 new layout contract tests
+- `ReadingReport.tsx` — 3 sites: `layout="row-centered"` (loading-existing, generating), `layout="inline-tight"` (PetNarrationCard)
+- `AskThisPaperChat.tsx` — 3 sites: `layout="row-centered"` (loading), `layout="inline-tight"` (AnswerDisplay, InsufficientEvidence)
+- `OnboardingPage.tsx` — 2 sites: `layout="row-centered"` (WelcomeStep, FinishStep)
+- `DocumentDetailPage.tsx` — 1 site: `layout="row-centered"` (summarizing)
+- `ProjectListPage.tsx` — 1 site: `layout="row-centered"` (loading)
+- `ARCHITECTURE.md`, `PROJECT_MAP.md`, `CHANGELOG_AGENT.md`
+
+### Tests
+- `npx tsc --noEmit`: PASS | `npx vitest run src/features/pet/PetAvatar.test.tsx src/features/pet/PetPanel.test.tsx src/features/pet/MiniPetView.test.tsx`: 114/114 | `npm run build`: PASS | `git diff --check`: PASS
+
+## 2026-05-13 — Phase 5-D0.3: Pet PNG Visual QA & Behavior Stabilization (IMPLEMENTED)
+
+### Goal
+Stabilize the gugu PNG pet visual after D0.2 manual testing uncovered five issues: white background on pet images, idle showing success, missing state transitions, inconsistent PNG size/baseline, and distracting lower-right badge.
+
+### Root Causes and Fixes
+- **A — White background**: All 5 PNG assets confirmed opaque (Alpha=255 at all edge/corner pixels via .NET System.Drawing). Asset-level issue, not CSS. Code path kept transparent-safe; reported as asset blocking.
+- **B — Idle shows success**: TTL expiry only evaluated on read with no active timer. Added `scheduleTtlExpiry()` in `petTaskState.ts` with setTimeout auto-expiry; fires listeners on TTL elapsed.
+- **C — No transitions**: Added CSS `transition: opacity 0.35s ease, transform 0.35s ease` on PetVisualRenderer; state-specific @keyframes: done pop, error shake, thinking breathe, reading bob, idle/fallback animation:none.
+- **D — Inconsistent size/baseline**: Added `transform-origin: center bottom`; centralized `PET_IMAGE_CALIBRATION` table with per-state scale/translateY (neutral defaults).
+- **E — Distracting badge**: Added `imageIsDedicated` field; `hasDedicatedGuguAsset()` returns true for idle/reading/thinking/done/warning/error; MiniPetView hides badge for dedicated PNG states, keeps badge for idle-fallback states (importing/parsing/recommending).
+
+### Files Changed
+- `apps/desktop/src/features/pet/petTaskState.ts` — `scheduleTtlExpiry()` setTimeout auto-expiry
+- `apps/desktop/src/features/pet/personaTypes.ts` — `imageIsDedicated?: boolean` on `MiniPetVisualState`
+- `apps/desktop/src/features/pet/petVisualAssets.ts` — `hasDedicatedGuguAsset()`, `PET_IMAGE_CALIBRATION`, `getPetImageCalibration()`
+- `apps/desktop/src/features/pet/petStateVisual.ts` — resolver sets `imageIsDedicated`
+- `apps/desktop/src/features/pet/PetVisualRenderer.tsx` — CSS transitions, `transform-origin: center bottom`, calibration
+- `apps/desktop/src/features/pet/MiniPetView.tsx` — badge policy, CSS transition @keyframes, reduced-motion
+- `apps/desktop/src/features/pet/MiniPetView.test.tsx` — updated B1 assertions, added D0.3 tests (TTL, badge, transitions, compat)
+- `apps/desktop/src/features/pet/petStateVisual.test.ts` — `imageIsDedicated` assertions
+- `apps/desktop/src/features/pet/petVisualAssets.test.ts` — `hasDedicatedGuguAsset`, calibration tests
+- `PROJECT_MAP.md`, `CHANGELOG_AGENT.md` — documentation updates
+
+### Tests Run
+- `npx tsc --noEmit`: PASS (clean)
+- `npm run test -- src/features/pet/MiniPetView.test.tsx src/features/pet/petStateVisual.test.ts src/features/pet/petVisualAssets.test.ts src/features/pet/copywriting.test.ts`: 187 passed, 4 files, 0 failures
+- `npm run build`: PASS (1.22s, 72 modules)
+- `git diff --check`: PASS (clean)
+
+### Design Decisions
+- TTL auto-expiry uses setTimeout in the store layer (not React effect) so it works regardless of component lifecycle
+- Badge policy lives in MiniPetView (rendering decision), not in the resolver (semantic contract)
+- Calibration table uses neutral defaults — no magic numbers; tuning deferred to visual QA
+- All transitions are CSS-only — no JS animation state machine, no runtime library
+- PNG transparency issue reported honestly — no CSS blend-mode hacks
+
+### Remaining Risks
+- All 5 PNG assets need transparent replacement (opaque white matte)
+- Manual desktop visual smoke not performed
+- Per-state calibration values are neutral defaults; may need tuning
+
+### No Changes To
+Backend, Tauri, window, tray, import, provider, reading, evidence, retrieval, packaging, drag/double-click/drop behavior.
+
+## 2026-05-13 — Phase 5-D0.1: Mini Pet Visual Quality Repair (IMPLEMENTED)
+
+### Goal
+Repair the first inline SVG gugu penguin visual after D0 passed technical gates but failed manual aesthetic and dark-background acceptance. Keep the existing SVG-only, asset-free, behavior-preserving approach.
+
+### Root Cause
+The first D0 SVG had weak separation on black/dark desktop backgrounds because the dark body/head had little light rim and relied mostly on a dark drop shadow. Its proportions were also too icon-like: small face patch, small eyes/glasses, compact accessory detail, and a weak overall character silhouette.
+
+### Files Changed
+- `apps/desktop/src/features/pet/GuguPenguinVisual.tsx`: repaired the inline SVG with stronger round baby-penguin proportions, oversized head, larger cream face, bigger expressive eyes, round teal glasses, teal scarf, warm beak/feet, visible notebook accent, semantic part test IDs, cream rim strokes, teal/cream halo, and controlled shadow. No external assets/URLs/base64 images.
+- `apps/desktop/src/features/pet/GuguPenguinVisual.test.tsx`: updated stable structure assertions for head/body/eyes/glasses/scarf/notebook/flippers/feet/halo and external asset safeguards.
+- `PROJECT_MAP.md`: updated D0.1 status, visual module map, remaining risks, next step, and update log.
+- `CHANGELOG_AGENT.md`: this entry.
+
+### Design Decisions
+- Kept the repair inside the existing inline SVG component; no MiniPetView wrapper or interaction changes were needed.
+- Used non-rectangular separation only: light rim strokes, SVG filter glow, teal/cream halo, and controlled shadow.
+- Preserved the skin-agnostic visualMode/state contract; fallback badges/effects remain outside the base drawing.
+- Kept professional-minimal glyph behavior untouched.
+
+### Tests Run
+- `npx tsc --noEmit`: PASS.
+- `npm run test -- --run src/features/pet/GuguPenguinVisual.test.tsx src/features/pet/MiniPetView.test.tsx`: BLOCKED in sandbox by Vite/esbuild `spawn EPERM`; escalated retries timed out.
+- `npm run test -- --run src/features/pet`: BLOCKED in sandbox by Vite/esbuild `spawn EPERM`; escalated retry timed out.
+- `npm run build`: BLOCKED in sandbox by Vite/esbuild `spawn EPERM` after TypeScript; escalated retries timed out.
+- `git diff --check`: PASS.
+
+### Acceptance Gate Status
+- Inline SVG only: PASS.
+- No external/IP assets, remote URLs, or base64 images: PASS by code inspection and test assertions.
+- Stronger dark-background silhouette strategy: IMPLEMENTED, manual visual smoke still pending.
+- Drag/double-click/tray/drop import behavior unchanged: PASS by scope/code inspection; automated MiniPetView regression tests blocked by sandbox.
+- No Tauri/backend/API/research/evidence/provider/retrieval/import changes: PASS.
+
+### Remaining Risks
+- Still a single inline SVG, not a full animation pack or state-specific sprite set.
+- Final public-release art may need a designer pass.
+- Manual dark desktop/Tauri visual smoke and packaging smoke remain pending.
+
+## 2026-05-13 — Phase 5-D0: Original Pet Visual Asset MVP (IMPLEMENTED)
+
+### Goal
+Replace the emoji placeholder mini pet visual with an original, lightweight, project-owned inline SVG penguin component. No third-party/IP assets. No animation runtime. No backend/research changes.
+
+### Files Changed
+- `apps/desktop/src/features/pet/GuguPenguinVisual.tsx`: NEW — inline SVG round baby-penguin research companion (black/white body, yellow beak/feet, teal scarf, round glasses, notebook accent). Accepts `size`, `state`, `className`, `ariaLabel`, `testId` props. Pure vector, no external assets.
+- `apps/desktop/src/features/pet/GuguPenguinVisual.test.tsx`: NEW — 7 tests (renders SVG, custom testId, aria label, size, className, all 11 states, no external image refs, composed figure verification).
+- `apps/desktop/src/features/pet/personaTypes.ts`: edit — added `VisualRenderMode` type (`"glyph" | "svg"`); added `visualMode: VisualRenderMode` to `MiniPetVisualState`; updated `PetSkin.assetStyle` to include `"svg"`.
+- `apps/desktop/src/features/pet/petStateVisual.ts`: edit — resolver now sets `visualMode` based on `skin.assetStyle === "svg" ? "svg" : "glyph"`.
+- `apps/desktop/src/features/pet/copywriting.ts`: edit — changed `GUGU_EMOJI_SKIN.assetStyle` from `"emoji"` to `"svg"`.
+- `apps/desktop/src/features/pet/MiniPetView.tsx`: edit — imports `GuguPenguinVisual`; conditional rendering: when `visualMode === "svg"`, renders `<GuguPenguinVisual>` with effect class wrapper; otherwise renders text glyph as before. SVG wrapper uses separate style (no fontSize, no double drop-shadow since SVG has its own).
+- `apps/desktop/src/components/PetPlaceholder.tsx`: edit — imports `GuguPenguinVisual`; conditional SVG/glyph rendering; SVG rendered at caller-specified size.
+- `apps/desktop/src/features/pet/PetPanel.tsx`: edit — imports `GuguPenguinVisual`; conditional SVG/glyph rendering for both full and compact modes.
+- `apps/desktop/src/features/pet/MiniPetView.test.tsx`: edit — updated "renders a clean persona pet visual" to check for `gugu-penguin-visual` testId instead of textContent; updated "gugu-default shows SVG penguin visual and badge for reading state" to check for SVG presence instead of emoji text.
+- `apps/desktop/src/features/pet/petStateVisual.test.ts`: edit — added 4 tests for `visualMode` resolution from `assetStyle` (svg skin → "svg", emoji skin → "glyph", css_placeholder → "glyph", null skin fallback → "glyph").
+- `apps/desktop/src/features/pet/copywriting.test.ts`: edit — updated skin assetStyle assertion from `"emoji"` to `"svg"`.
+- `PROJECT_MAP.md`: updated — Current Status, Repository Layout, Frontend Module Map (added GuguPenguinVisual entry, updated MiniPetView/PetPlaceholder/PetPanel entries).
+- `ROADMAP.md`: updated — added Phase 5-D0 section with scope, visual baseline, files changed, acceptance gate status, remaining risks.
+- `ARCHITECTURE.md`: updated — added "Mini Pet Visual Rendering & Asset Boundary (Phase 5-D0)" section documenting visualMode contract, GuguPenguinVisual component, and rendering rules.
+- `CHANGELOG_AGENT.md`: this entry.
+
+### Design Decisions
+- **visualMode contract**: Instead of hardcoding SVG rendering inside MiniPetView, the resolver sets `visualMode` on `MiniPetVisualState` from `PetSkin.assetStyle`. All consumers check this field. This keeps the resolver skin-agnostic and allows future skins to add their own SVG components without changing rendering code.
+- **SVG has its own drop-shadow**: The `GuguPenguinVisual` container div applies `filter: drop-shadow(...)` directly, so the glyph `visualStyle` drop-shadow is not double-applied. SVG mode uses a separate `svgWrapperStyle` without fontSize or drop-shadow.
+- **CSS effects still work**: The effect class (`pet-effect-pulse`, etc.) is applied to the SVG wrapper div, so CSS animations (transform, opacity) affect the SVG component normally.
+- **Professional-minimal unchanged**: The pro-minimal skin still uses `assetStyle: "css_placeholder"` which resolves to `visualMode: "glyph"`, rendering the dot characters as before.
+- **stateAssetMap preserved**: gugu-default skin keeps its full `stateAssetMap` even though the glyph strings are no longer rendered directly (when visualMode is svg). This serves as fallback data if visualMode ever degrades.
+
+### Tests Run
+- Pet feature tests: 192/192 PASS (9 test files)
+- Onboarding tests: 23/23 PASS (2 test files)
+- Full frontend suite: 260/260 PASS (14 test files)
+- TypeScript: clean (0 errors)
+- Vite build: ok (66 modules, 939ms)
+- git diff --check: clean
+
+### Acceptance Gate Status
+- Default mini pet no longer uses plain emoji-only placeholder: PASS
+- Default mini pet uses original gugu-style penguin SVG visual: PASS
+- Visual is lightweight and project-owned (inline SVG, no external assets): PASS
+- No third-party/IP asset added: PASS
+- Mini pet remains clean mascot-only: PASS
+- State fallback badges/effects still work: PASS
+- Professional/minimal persona still works: PASS
+- Unknown/fallback skin still works: PASS
+- Drag still works: PASS
+- Double-click still opens main window: PASS
+- Drop PDF onto pet still works: PASS
+- No Tauri source changes: PASS
+- No backend/API/research/evidence/provider/retrieval changes: PASS
+- Frontend tests pass: PASS
+- TypeScript clean: PASS
+- Vite build passes: PASS
+- git diff --check passes: PASS
+- Docs updated: PASS
+
+### Remaining Risks
+- Visual still MVP-level — single pose, no sprite sheet, no animation frames
+- Full animation/multiple skin packs deferred to post-Phase-5
+- Final package smoke (D1) still required
+- Manual Tauri dev visual smoke pending (visual quality verification on transparent desktop background)
+
+### Next Recommended Phase 5 Step
+Phase 5-D1 — Packaging / Portable EXE / Installer Data Policy Smoke
+
+---
+
 ## 2026-05-13 — Phase 5-C2.1: Drop-to-Pet Duplicate Preflight Repair (IMPLEMENTED)
 
 ### Goal

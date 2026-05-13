@@ -18,10 +18,10 @@ describe("getBackendStatusMood", () => {
     expect(result.message).toBe(cuteCopy.warningMessage);
   });
 
-  it("returns happy when both live and ready (default copy)", () => {
+  it("returns idle when both live and ready (default copy)", () => {
     const result = getBackendStatusMood(true, true);
-    expect(result.mood).toBe("happy");
-    expect(result.message).toBe(cuteCopy.doneMessage);
+    expect(result.mood).toBe("idle");
+    expect(result.message).toBe(cuteCopy.idleMessage);
   });
 
   // ── Persona-driven (explicit copy) ──
@@ -39,7 +39,7 @@ describe("getBackendStatusMood", () => {
     expect(warnResult.message).toBe("注意：检测到异常。");
 
     const doneResult = getBackendStatusMood(true, true, proCopy);
-    expect(doneResult.message).toBe("操作完成。");
+    expect(doneResult.message).toBe("就绪，等待指令。");
   });
 
   it("both cute and pro personas return non-empty messages for all states", () => {
@@ -59,9 +59,10 @@ describe("getBackendStatusMood", () => {
     }
   });
 
-  it("contains 咕咕 when using gugu-default copy (backward compatible)", () => {
+  it("contains 咕咕 when using gugu-default copy (idle message)", () => {
     // Default gugu persona messages DO contain 咕咕 — that's expected
     const result = getBackendStatusMood(true, true, cuteCopy);
+    expect(result.message).toBe(cuteCopy.idleMessage);
     expect(result.message).toContain("咕咕");
   });
 });

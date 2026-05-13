@@ -10,6 +10,7 @@ import {
 import { getSecureKeyValue } from "../api/secureKeyStore";
 import { getPersonaCopywritingPack } from "../features/pet/copywriting";
 import { usePetTaskState } from "../features/pet/usePetTaskState";
+import { PetAvatar } from "../features/pet/PetAvatar";
 
 interface Props {
   documentId: string;
@@ -154,7 +155,7 @@ export function ReadingReport({ documentId, defaultProfile, hasKey, onGoToSettin
     return (
       <ReportCard>
         <div style={{ textAlign: "center", padding: "1rem" }}>
-          <div style={{ fontSize: "2rem" }}>🐧</div>
+          <PetAvatar state="loading" size={40} layout="row-centered" />
           <p style={hintText}>{copy.loadingMessage}</p>
         </div>
       </ReportCard>
@@ -194,7 +195,7 @@ export function ReadingReport({ documentId, defaultProfile, hasKey, onGoToSettin
       <ReportCard>
         <h3 style={sectionTitle}>📖 深度阅读报告</h3>
         <div style={{ textAlign: "center", padding: "2rem" }}>
-          <div style={{ fontSize: "3rem", animation: "bounce 1s infinite" }}>🐧</div>
+          <PetAvatar state="reading" size={56} layout="row-centered" />
           <p style={{ color: "#a0b4c8", marginTop: "0.75rem", fontSize: "1rem" }}>
             {copy.readingMessage}
           </p>
@@ -345,7 +346,7 @@ function PetNarrationCard({ text, confidenceOverview }: {
       marginBottom: "0.75rem",
     }}>
       <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.5rem" }}>
-        <span style={{ fontSize: "1.2rem" }}>🐧</span>
+        <PetAvatar state="done" size={22} layout="inline-tight" />
         <span style={{ color: "#5cb85c", fontWeight: 600, fontSize: "0.9rem" }}>{copy.assistantName}说</span>
       </div>
       <p style={{ color: "#c8d6e5", fontSize: "0.9rem", lineHeight: 1.7, margin: 0 }}>

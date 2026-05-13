@@ -27,7 +27,7 @@ export function getBackendStatusMood(
     };
   }
   return {
-    mood: "happy",
-    message: cw.doneMessage,
+    mood: "idle",
+    message: cw.idleMessage,
   };
 }

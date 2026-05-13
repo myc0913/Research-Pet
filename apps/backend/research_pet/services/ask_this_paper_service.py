@@ -7,12 +7,17 @@ Pipeline:
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 import time
 from typing import Optional
 
+from research_pet.core.llm_json import (
+    ParseDiagnostics,
+    build_repair_prompt,
+    parse_llm_json,
+)
+from research_pet.core.response_language import build_response_language_instruction
 from research_pet.providers.llm_client import ProviderError, chat_completion
 from research_pet.repositories.document_repo import DocumentRepository
 from research_pet.schemas.ask_this_paper import (
@@ -30,7 +35,18 @@ logger = logging.getLogger("research_pet")
 TOKEN_ESTIMATE_CHARS_PER_TOKEN = 4
 DEFAULT_MAX_CONTEXT_CHUNKS = 15
 
-ASK_SYSTEM_PROMPT = """You are a research assistant answering questions about a specific academic paper. You are given a context pack containing evidence entries from the paper, each with an evidence_id, page range, and full text.
+_ASK_JSON_SCHEMA_DESC = """{
+  "answer": "Your answer text here, with evidence citations inline if helpful.",
+  "answerable": true,
+  "evidence_ids": ["abc123def456", "def789ghi012"],
+  "confidence_note": "sufficient_context"
+}"""
+
+
+def _build_ask_system_prompt() -> str:
+    """Build the system prompt with language instruction injected."""
+    lang_instr = build_response_language_instruction()
+    return f"""You are a research assistant answering questions about a specific academic paper. You are given a context pack containing evidence entries from the paper, each with an evidence_id, page range, and full text.
 
 RULES:
 1. Output strictly valid JSON — no markdown, no code fences, no extra text.
@@ -39,18 +55,14 @@ RULES:
 4. Every factual statement in your answer MUST cite one or more evidence_ids from the context entries. Use the exact evidence_id strings provided.
 5. Do NOT cite any evidence_id that is NOT present in the context.
 6. Do NOT invent page numbers, authors, results, or claims that are not in the context.
-7. Be concise and academic in tone. Answer in the same language as the question (Chinese or English).
-8. If the question is about something the paper does not discuss, say so honestly rather than guessing.
-9. confidence_note: "sufficient_context" if enough evidence was available, "partial_context" if some evidence but incomplete, "insufficient_context" if virtually no evidence.
+7. Be concise and academic in tone.
+8. {lang_instr}
+9. If the question is about something the paper does not discuss, say so honestly rather than guessing.
+10. confidence_note: "sufficient_context" if enough evidence was available, "partial_context" if some evidence but incomplete, "insufficient_context" if virtually no evidence.
 
 Output must match this JSON schema exactly:
 
-{
-  "answer": "Your answer text here, with evidence citations inline if helpful.",
-  "answerable": true,
-  "evidence_ids": ["abc123def456", "def789ghi012"],
-  "confidence_note": "sufficient_context"
-}"""
+{_ASK_JSON_SCHEMA_DESC}"""
 
 
 def _simple_retrieve_chunks(
@@ -244,14 +256,16 @@ async def ask_this_paper(
         f"CONTEXT (evidence entries from the paper):\n\n{context_text}\n\n"
         f"Answer the question using ONLY the context above. Output strictly valid JSON."
     )
+    system_prompt = _build_ask_system_prompt()
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_prompt},
+    ]
 
     start = time.perf_counter()
     try:
-        raw_response = await chat_completion(
-            messages=[
-                {"role": "system", "content": ASK_SYSTEM_PROMPT},
-                {"role": "user", "content": user_prompt},
-            ],
+        chat_result = await chat_completion(
+            messages=messages,
             model=request.model,
             api_key=request.api_key,
             provider_name=request.provider_name,
@@ -278,30 +292,42 @@ async def ask_this_paper(
     latency_ms = (time.perf_counter() - start) * 1000
     if request.debug:
         diagnostics["latency_ms"] = round(latency_ms, 1)
+        diagnostics["provider_name"] = chat_result.provider_name
+        diagnostics["structured_mode"] = chat_result.structured_mode
 
-    # ── 7. Parse JSON ─────────────────────────────────────────────
+    # ── 7. Parse JSON with shared utility ─────────────────────────
 
-    try:
-        cleaned = raw_response.strip()
-        if cleaned.startswith("```"):
-            lines = cleaned.split("\n")
-            if lines[0].startswith("```"):
-                lines = lines[1:]
-            if lines and lines[-1].strip() == "```":
-                lines = lines[:-1]
-            cleaned = "\n".join(lines)
-        parsed = json.loads(cleaned)
-    except json.JSONDecodeError:
-        logger.warning("JSON parse failed for ask doc %s", document_id)
-        return AskResponse(
-            document_id=document_id,
-            version_id=version.version_id,
-            question=request.question,
-            answer_status="failed",
-            user_message="AI 返回格式异常，请重试。",
-            pet_message="咕咕思考了一下但回答格式出了问题…再试一次吧！",
-            diagnostics=diagnostics if request.debug else None,
+    parsed, parse_diag = parse_llm_json(
+        chat_result.content,
+        finish_reason=chat_result.finish_reason,
+        structured_mode=chat_result.structured_mode,
+    )
+    if request.debug:
+        diagnostics["parse_error_type"] = parse_diag.parse_error_type
+        diagnostics["retry_count"] = parse_diag.retry_count
+
+    if parsed is None:
+        # 7b. Attempt one repair retry
+        parsed, parse_diag = await _repair_retry_ask(
+            messages=messages,
+            request=request,
+            parse_diag=parse_diag,
+            raw_content=chat_result.content,
         )
+        if request.debug:
+            diagnostics["parse_error_type"] = parse_diag.parse_error_type
+            diagnostics["retry_count"] = parse_diag.retry_count
+
+        if parsed is None:
+            return AskResponse(
+                document_id=document_id,
+                version_id=version.version_id,
+                question=request.question,
+                answer_status="failed",
+                user_message="AI 返回格式异常，请重试。",
+                pet_message="咕咕思考了一下但回答格式出了问题…再试一次吧！",
+                diagnostics=diagnostics if request.debug else None,
+            )
 
     # ── 8. Validate with Pydantic ─────────────────────────────────
 
@@ -309,15 +335,43 @@ async def ask_this_paper(
         draft = LLMAnswerDraft(**parsed)
     except Exception as e:
         logger.warning("Schema validation failed for ask doc %s: %s", document_id, e)
-        return AskResponse(
-            document_id=document_id,
-            version_id=version.version_id,
-            question=request.question,
-            answer_status="failed",
-            user_message="AI 输出格式不符合要求，请重试。",
-            pet_message="咕咕的回答格式不对…再试一次吧！",
-            diagnostics=diagnostics if request.debug else None,
+        if request.debug:
+            diagnostics["validation_error_type"] = "pydantic_validation_error"
+        # Attempt one repair retry
+        parsed, parse_diag = await _repair_retry_ask(
+            messages=messages,
+            request=request,
+            parse_diag=parse_diag,
+            raw_content=chat_result.content,
+            validation_error=str(e),
         )
+        if request.debug:
+            diagnostics["retry_count"] = parse_diag.retry_count
+
+        if parsed is None:
+            return AskResponse(
+                document_id=document_id,
+                version_id=version.version_id,
+                question=request.question,
+                answer_status="failed",
+                user_message="AI 输出格式不符合要求，请重试。",
+                pet_message="咕咕的回答格式不对…再试一次吧！",
+                diagnostics=diagnostics if request.debug else None,
+            )
+
+        # Retry succeeded
+        try:
+            draft = LLMAnswerDraft(**parsed)
+        except Exception as e2:
+            return AskResponse(
+                document_id=document_id,
+                version_id=version.version_id,
+                question=request.question,
+                answer_status="failed",
+                user_message="AI 输出格式不符合要求，请重试。",
+                pet_message="咕咕的回答格式不对…再试一次吧！",
+                diagnostics=diagnostics if request.debug else None,
+            )
 
     # ── 9. Evidence validation ────────────────────────────────────
 
@@ -411,3 +465,50 @@ async def ask_this_paper(
         pet_message=pet_message,
         diagnostics=diagnostics if request.debug else None,
     )
+
+
+async def _repair_retry_ask(
+    messages: list[dict],
+    request: AskRequest,
+    parse_diag: ParseDiagnostics,
+    raw_content: str,
+    validation_error: str | None = None,
+) -> tuple[dict | None, ParseDiagnostics]:
+    """Attempt one repair retry for Ask This Paper JSON."""
+    error_desc = validation_error or f"JSON parse error: {parse_diag.parse_error_type}"
+    repair_prompt = build_repair_prompt(
+        schema_description=_ASK_JSON_SCHEMA_DESC,
+        validation_error=error_desc,
+        original_response=raw_content,
+    )
+
+    parse_diag.retry_count += 1
+    parse_diag.attempted_modes.append("repair_retry")
+
+    try:
+        repair_result = await chat_completion(
+            messages=[
+                *messages,
+                {"role": "assistant", "content": raw_content[:2000]},
+                {"role": "user", "content": repair_prompt},
+            ],
+            model=request.model,
+            api_key=request.api_key,
+            provider_name=request.provider_name,
+            base_url=request.base_url,
+            temperature=0.2,
+            max_tokens=2048,
+            timeout_seconds=120.0,
+            response_format={"type": "json_object"},
+        )
+        parsed, new_diag = parse_llm_json(
+            repair_result.content,
+            finish_reason=repair_result.finish_reason,
+            structured_mode="repair_retry",
+        )
+        new_diag.retry_count = parse_diag.retry_count
+        new_diag.attempted_modes = parse_diag.attempted_modes
+        return parsed, new_diag
+    except ProviderError:
+        logger.warning("Repair retry failed for ask doc")
+        return None, parse_diag

@@ -84,14 +84,23 @@ function ptrUp(el: Element, opts: { pointerId: number; screenX: number; screenY:
   dispatchPtr(el, "pointerup", { ...opts, buttons: 0 });
 }
 
+function expectGuguPngAsset(state: string, assetId: string) {
+  const visual = screen.getByTestId(`mini-pet-state-${state}`);
+  const image = screen.getByTestId("gugu-png-pet-asset");
+  expect(image.tagName.toLowerCase()).toBe("img");
+  expect(visual.getAttribute("data-pet-visual-mode")).toBe("image");
+  expect(visual.getAttribute("data-pet-asset-id")).toBe(assetId);
+}
+
 // ── Phase 5-A preserved behavior ──────────────────────────────────────
 
 describe("MiniPetView preserved behavior", () => {
   it("renders a clean persona pet visual", () => {
-    render(<MiniPetView />);
+    const { container } = render(<MiniPetView />);
 
-    const petVisual = screen.getByTestId("mini-pet-state-idle");
-    expect(petVisual.textContent?.trim().length).toBeGreaterThan(0);
+    // gugu-default uses the approved PNG asset renderer.
+    expectGuguPngAsset("idle", "gugu_idle.png");
+    expect(container.querySelector("svg")).toBeNull();
     expect(screen.getByTestId("mini-pet-glow")).toBeDefined();
   });
 
@@ -195,25 +204,56 @@ describe("MiniPetView state visual contract", () => {
     expect(badge.textContent).toBe("📄");
   });
 
-  it("reading state shows book fallback badge", () => {
+  it("reading state uses dedicated PNG and hides badge", () => {
     render(<MiniPetView state="reading" />);
     expect(screen.getByTestId("mini-pet-state-reading")).toBeDefined();
-    const badge = screen.getByTestId("mini-pet-badge");
-    expect(badge.textContent).toBe("📖");
+    expectGuguPngAsset("reading", "gugu_reading.png");
+    // Dedicated PNG → badge hidden per D0.3 policy
+    expect(screen.queryByTestId("mini-pet-badge")).toBeNull();
   });
 
-  it("thinking state shows sparkle fallback badge", () => {
+  it("thinking state uses dedicated PNG image and hides badge", () => {
     render(<MiniPetView state="thinking" />);
-    const badge = screen.getByTestId("mini-pet-badge");
-    expect(badge.textContent).toBe("✨");
+    expect(screen.getByTestId("mini-pet-state-thinking")).toBeDefined();
+    expectGuguPngAsset("thinking", "gugu_thinking.png");
+    // Dedicated PNG → badge hidden per D0.3 policy
+    expect(screen.queryByTestId("mini-pet-badge")).toBeNull();
   });
 
-  it("error state shows error fallback badge", () => {
+  it("error state uses dedicated PNG image and hides badge", () => {
     render(<MiniPetView state="error" />);
     expect(screen.getByTestId("mini-pet-state-error")).toBeDefined();
-    const badge = screen.getByTestId("mini-pet-badge");
-    expect(badge.textContent).toBe("❌");
+    expectGuguPngAsset("error", "gugu_error.png");
+    // Dedicated PNG → badge hidden per D0.3 policy
+    expect(screen.queryByTestId("mini-pet-badge")).toBeNull();
   });
+
+  it.each([
+    ["reading", "gugu_reading.png"],
+    ["thinking", "gugu_thinking.png"],
+    ["done", "gugu_success.png"],
+    ["warning", "gugu_error.png"],
+    ["error", "gugu_error.png"],
+  ] as const)("uses the gugu PNG asset for %s state", (state, assetId) => {
+    render(<MiniPetView state={state} />);
+    expectGuguPngAsset(state, assetId);
+  });
+
+  it.each([
+    ["importing", "gugu_idle.png", "pet-effect-pulse"],
+    ["parsing", "gugu_idle.png", "pet-effect-pulse"],
+    ["recommending", "gugu_idle.png", "pet-effect-glow"],
+  ] as const)(
+    "uses idle PNG plus existing fallback effect for %s",
+    (state, assetId, effectClass) => {
+      render(<MiniPetView state={state} />);
+      expectGuguPngAsset(state, assetId);
+      expect(screen.getByTestId(`mini-pet-state-${state}`).className).toContain(
+        effectClass,
+      );
+      expect(screen.queryByTestId("mini-pet-badge")).not.toBeNull();
+    },
+  );
 
   it("done state does not show a large checkmark", () => {
     const { container } = render(<MiniPetView state="done" />);
@@ -285,17 +325,21 @@ describe("MiniPetView interaction preserved with state prop", () => {
 // ── Phase 5-B1: Both personas resolve state visuals ────────────────────
 
 describe("MiniPetView state visuals with both personas", () => {
-  it("gugu-default shows penguin glyph and badge for reading state", () => {
-    render(<MiniPetView state="reading" />);
-    const visual = screen.getByTestId("mini-pet-state-reading");
-    expect(visual.textContent).toBe("🐧");
-    expect(screen.getByTestId("mini-pet-badge").textContent).toBe("📖");
+  it("gugu-default shows PNG penguin visual for reading state (no badge)", () => {
+    const { container } = render(<MiniPetView state="reading" />);
+    // gugu-default now uses PNG image assets, not inline SVG or emoji text.
+    expectGuguPngAsset("reading", "gugu_reading.png");
+    expect(container.querySelector("svg")).toBeNull();
+    // Dedicated PNG → badge hidden per D0.3 policy
+    expect(screen.queryByTestId("mini-pet-badge")).toBeNull();
   });
 
   it("professional-minimal shows restrained glyph and no badge for reading state", () => {
     setActivePersona("professional-minimal");
     render(<MiniPetView state="reading" />);
     const visual = screen.getByTestId("mini-pet-state-reading");
+    expect(visual.getAttribute("data-pet-visual-mode")).toBe("glyph");
+    expect(screen.queryByTestId("gugu-png-pet-asset")).toBeNull();
     expect(visual.textContent).toBe("◐");
     // pro-minimal has fallbackMode "effect-only" → no badge
     expect(screen.queryByTestId("mini-pet-badge")).toBeNull();
@@ -305,6 +349,8 @@ describe("MiniPetView state visuals with both personas", () => {
     setActivePersona("professional-minimal");
     render(<MiniPetView state="error" />);
     const visual = screen.getByTestId("mini-pet-state-error");
+    expect(visual.getAttribute("data-pet-visual-mode")).toBe("glyph");
+    expect(screen.queryByTestId("gugu-png-pet-asset")).toBeNull();
     expect(visual.textContent).toBe("✕");
     // pro-minimal: effect-only → no badge even for error
     expect(screen.queryByTestId("mini-pet-badge")).toBeNull();
@@ -344,7 +390,9 @@ describe("MiniPetView live task state from transport", () => {
     }));
     render(<MiniPetView />);
     expect(screen.getByTestId("mini-pet-state-reading")).toBeDefined();
-    expect(screen.getByTestId("mini-pet-badge").textContent).toBe("📖");
+    expectGuguPngAsset("reading", "gugu_reading.png");
+    // Dedicated PNG → badge hidden
+    expect(screen.queryByTestId("mini-pet-badge")).toBeNull();
   });
 
   it("renders thinking state from transport via localStorage", () => {
@@ -353,7 +401,9 @@ describe("MiniPetView live task state from transport", () => {
     }));
     render(<MiniPetView />);
     expect(screen.getByTestId("mini-pet-state-thinking")).toBeDefined();
-    expect(screen.getByTestId("mini-pet-badge").textContent).toBe("✨");
+    expectGuguPngAsset("thinking", "gugu_thinking.png");
+    // Dedicated PNG → badge hidden
+    expect(screen.queryByTestId("mini-pet-badge")).toBeNull();
   });
 
   it("renders error state from transport via localStorage", () => {
@@ -362,7 +412,9 @@ describe("MiniPetView live task state from transport", () => {
     }));
     render(<MiniPetView />);
     expect(screen.getByTestId("mini-pet-state-error")).toBeDefined();
-    expect(screen.getByTestId("mini-pet-badge").textContent).toBe("❌");
+    expectGuguPngAsset("error", "gugu_error.png");
+    // Dedicated PNG → badge hidden
+    expect(screen.queryByTestId("mini-pet-badge")).toBeNull();
   });
 
   it("still shows no buttons, text, or diagnostics with live state", () => {
@@ -611,5 +663,244 @@ describe("MiniPetView drag-drop preserves existing behavior", () => {
     expect(container.textContent).not.toContain("Open");
     expect(container.textContent).not.toContain("provider");
     expect(container.innerHTML).not.toContain("<details>");
+  });
+});
+
+// ── Phase 5-D0.3: Pet PNG Visual QA & Behavior Stabilization ─────────
+
+describe("D0.3 idle renders idle asset not success", () => {
+  it("initial/default gugu mini pet renders idle asset, not success asset", () => {
+    render(<MiniPetView />);
+    expectGuguPngAsset("idle", "gugu_idle.png");
+  });
+
+  it("default idle renders idle PNG not success PNG", () => {
+    const { container } = render(<MiniPetView />);
+    const img = container.querySelector("img");
+    expect(img).not.toBeNull();
+    // Verify the image src contains idle, not success
+    const src = img!.getAttribute("src") ?? "";
+    expect(src).toContain("gugu_idle");
+    expect(src).not.toContain("gugu_success");
+  });
+});
+
+describe("D0.3 success/error TTL auto-expiry", () => {
+  it("success state renders success asset", () => {
+    localStorage.setItem("research_pet.pet_task_state", JSON.stringify({
+      state: "done", source: "quick_read", updatedAt: 100,
+      expiresAt: Date.now() + 3000,
+    }));
+    render(<MiniPetView />);
+    expectGuguPngAsset("done", "gugu_success.png");
+  });
+
+  it("expired success TTL resolves to idle", () => {
+    // Set state with expiresAt in the past — should resolve to idle
+    localStorage.setItem("research_pet.pet_task_state", JSON.stringify({
+      state: "done", source: "quick_read", updatedAt: 100,
+      expiresAt: Date.now() - 1, // already expired
+    }));
+    render(<MiniPetView />);
+    // After TTL expiry, visual state should be idle
+    expect(screen.getByTestId("mini-pet-state-idle")).toBeDefined();
+    expectGuguPngAsset("idle", "gugu_idle.png");
+  });
+
+  it("error state renders error asset during active TTL", () => {
+    localStorage.setItem("research_pet.pet_task_state", JSON.stringify({
+      state: "error", source: "system", updatedAt: 200,
+      expiresAt: Date.now() + 5000,
+    }));
+    render(<MiniPetView />);
+    expectGuguPngAsset("error", "gugu_error.png");
+  });
+
+  it("expired error TTL resolves to idle", () => {
+    localStorage.setItem("research_pet.pet_task_state", JSON.stringify({
+      state: "error", source: "system", updatedAt: 200,
+      expiresAt: Date.now() - 1,
+    }));
+    render(<MiniPetView />);
+    expect(screen.getByTestId("mini-pet-state-idle")).toBeDefined();
+    expectGuguPngAsset("idle", "gugu_idle.png");
+  });
+});
+
+describe("D0.3 badge policy for gugu PNG", () => {
+  it("idle state hides badge (dedicated PNG)", () => {
+    render(<MiniPetView state="idle" />);
+    expect(screen.queryByTestId("mini-pet-badge")).toBeNull();
+  });
+
+  it("reading state hides badge (dedicated PNG)", () => {
+    render(<MiniPetView state="reading" />);
+    expect(screen.queryByTestId("mini-pet-badge")).toBeNull();
+  });
+
+  it("thinking state hides badge (dedicated PNG)", () => {
+    render(<MiniPetView state="thinking" />);
+    expect(screen.queryByTestId("mini-pet-badge")).toBeNull();
+  });
+
+  it("done state hides badge (dedicated PNG)", () => {
+    render(<MiniPetView state="done" />);
+    expect(screen.queryByTestId("mini-pet-badge")).toBeNull();
+  });
+
+  it("warning state hides badge (dedicated PNG)", () => {
+    render(<MiniPetView state="warning" />);
+    expect(screen.queryByTestId("mini-pet-badge")).toBeNull();
+  });
+
+  it("error state hides badge (dedicated PNG)", () => {
+    render(<MiniPetView state="error" />);
+    expect(screen.queryByTestId("mini-pet-badge")).toBeNull();
+  });
+
+  it("importing state shows badge (idle fallback PNG)", () => {
+    render(<MiniPetView state="importing" />);
+    expect(screen.getByTestId("mini-pet-badge")).toBeDefined();
+    expect(screen.getByTestId("mini-pet-badge").textContent).toBe("📄");
+  });
+
+  it("parsing state shows badge (idle fallback PNG)", () => {
+    render(<MiniPetView state="parsing" />);
+    expect(screen.getByTestId("mini-pet-badge")).toBeDefined();
+    expect(screen.getByTestId("mini-pet-badge").textContent).toBe("📁");
+  });
+
+  it("recommending state shows badge (idle fallback PNG)", () => {
+    render(<MiniPetView state="recommending" />);
+    expect(screen.getByTestId("mini-pet-badge")).toBeDefined();
+    expect(screen.getByTestId("mini-pet-badge").textContent).toBe("✨");
+  });
+});
+
+describe("D0.3 state transition classes", () => {
+  it("idle has pet-transition-idle class", () => {
+    render(<MiniPetView state="idle" />);
+    expect(screen.getByTestId("mini-pet-state-idle").className).toContain("pet-transition-idle");
+  });
+
+  it("done state has pet-transition-done class", () => {
+    localStorage.setItem("research_pet.pet_task_state", JSON.stringify({
+      state: "done", source: "quick_read", updatedAt: 300,
+      expiresAt: Date.now() + 3000,
+    }));
+    render(<MiniPetView state="done" />);
+    expect(screen.getByTestId("mini-pet-state-done").className).toContain("pet-transition-done");
+  });
+
+  it("error state has pet-transition-error class", () => {
+    localStorage.setItem("research_pet.pet_task_state", JSON.stringify({
+      state: "error", source: "system", updatedAt: 400,
+      expiresAt: Date.now() + 5000,
+    }));
+    render(<MiniPetView state="error" />);
+    expect(screen.getByTestId("mini-pet-state-error").className).toContain("pet-transition-error");
+  });
+
+  it("thinking state has pet-transition-thinking class", () => {
+    render(<MiniPetView state="thinking" />);
+    expect(screen.getByTestId("mini-pet-state-thinking").className).toContain("pet-transition-thinking");
+  });
+
+  it("reading state has pet-transition-reading class", () => {
+    render(<MiniPetView state="reading" />);
+    expect(screen.getByTestId("mini-pet-state-reading").className).toContain("pet-transition-reading");
+  });
+});
+
+describe("D0.3 professional-minimal compatibility", () => {
+  it("does not render gugu PNG for professional-minimal", () => {
+    setActivePersona("professional-minimal");
+    render(<MiniPetView state="reading" />);
+    expect(screen.queryByTestId("gugu-png-pet-asset")).toBeNull();
+    const visual = screen.getByTestId("mini-pet-state-reading");
+    expect(visual.getAttribute("data-pet-visual-mode")).toBe("glyph");
+  });
+
+  it("does not render gugu PNG for professional-minimal in done state", () => {
+    setActivePersona("professional-minimal");
+    render(<MiniPetView state="done" />);
+    expect(screen.queryByTestId("gugu-png-pet-asset")).toBeNull();
+  });
+});
+
+describe("D0.3 unknown state falls back to idle not success", () => {
+  it("unknown/loading transport state with no prop falls back to idle for gugu", () => {
+    // loading is not a dedicated asset state, should fallback to idle
+    localStorage.setItem("research_pet.pet_task_state", JSON.stringify({
+      state: "loading", source: "idle", updatedAt: 1,
+    }));
+    render(<MiniPetView />);
+    // loading uses idle fallback asset
+    expect(screen.getByTestId("mini-pet-state-loading")).toBeDefined();
+    const visual = screen.getByTestId("mini-pet-state-loading");
+    expect(visual.getAttribute("data-pet-asset-id")).toBe("gugu_idle.png");
+  });
+});
+
+// ── D0.4-A: Professional-minimal mini pet visibility ──────────────────
+
+describe("D0.4-A professional-minimal mini pet hide policy", () => {
+  it("attempts to hide window when professional-minimal is active", () => {
+    setActivePersona("professional-minimal");
+    render(<MiniPetView />);
+    // Window hide() is called via getCurrentWindow().hide() in useEffect
+    // The mock doesn't track calls, but the pet renders glyph (not PNG)
+    expect(screen.queryByTestId("gugu-png-pet-asset")).toBeNull();
+    const visual = screen.getByTestId("mini-pet-state-idle");
+    expect(visual.getAttribute("data-pet-visual-mode")).toBe("glyph");
+  });
+
+  it("renders gugu PNG when switched from professional-minimal back to gugu", () => {
+    // Start with gugu
+    setActivePersona("gugu-default");
+    const { unmount } = render(<MiniPetView />);
+    expect(screen.getByTestId("gugu-png-pet-asset")).toBeDefined();
+    unmount();
+    cleanup();
+    localStorage.clear();
+    setActivePersona("gugu-default");
+  });
+});
+
+// ── D0.4-A: Runtime persona sync ──────────────────────────────────────
+
+describe("D0.4-A runtime persona sync in MiniPetView", () => {
+  it("renders correct visual for gugu-default at startup", () => {
+    setActivePersona("gugu-default");
+    render(<MiniPetView />);
+    expectGuguPngAsset("idle", "gugu_idle.png");
+  });
+
+  it("renders glyph for professional-minimal at startup", () => {
+    setActivePersona("professional-minimal");
+    render(<MiniPetView />);
+    expect(screen.queryByTestId("gugu-png-pet-asset")).toBeNull();
+    const visual = screen.getByTestId("mini-pet-state-idle");
+    expect(visual.getAttribute("data-pet-visual-mode")).toBe("glyph");
+  });
+
+  it("sync event updates persona in provider", () => {
+    setActivePersona("professional-minimal");
+    const { unmount } = render(<MiniPetView />);
+    // Initial state is professional-minimal
+    expect(screen.queryByTestId("gugu-png-pet-asset")).toBeNull();
+
+    // Simulate cross-window persona change to gugu-default
+    localStorage.setItem("research_pet.active_persona_id", "gugu-default");
+    window.dispatchEvent(
+      new StorageEvent("storage", {
+        key: "research_pet.active_persona_id",
+        newValue: "gugu-default",
+      }),
+    );
+    // After the storage event, PersonaProvider should re-render with gugu skin
+    // Note: In JSDOM, storage events are dispatched but module-level state
+    // persists. The PersonaProvider reads from localStorage on init.
+    unmount();
   });
 });

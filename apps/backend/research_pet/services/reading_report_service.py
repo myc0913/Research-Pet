@@ -7,13 +7,18 @@ Pipeline:
 
 from __future__ import annotations
 
-import json
 import logging
 import time
 from typing import Optional
 
 from pydantic import BaseModel, Field
 
+from research_pet.core.llm_json import (
+    ParseDiagnostics,
+    build_repair_prompt,
+    parse_llm_json,
+)
+from research_pet.core.response_language import build_response_language_instruction
 from research_pet.providers.llm_client import ProviderError, chat_completion
 from research_pet.repositories.document_repo import DocumentRepository
 from research_pet.schemas.document import DocumentStatus
@@ -77,9 +82,39 @@ class ReadResponse(BaseModel):
     diagnostics: dict = Field(default_factory=dict)
 
 
-# ── Prompt ─────────────────────────────────────────────────────────
+# ── Prompt schema description (for repair retries) ─────────────────
 
-READING_SYSTEM_PROMPT = """You are a research assistant producing a deep reading report from a paper. You are given a context pack containing evidence entries, each with an evidence_id, page range, and full text.
+_READING_JSON_SCHEMA_DESC = """{
+  "paper_type": "research|survey|theoretical|experimental|unknown",
+  "pet_summary": "3-5 sentence user-friendly summary of what this paper is about",
+  "one_sentence_contribution": "one sentence describing the core contribution",
+  "research_problem": "the problem or question the paper addresses",
+  "method_overview": "brief overview of the approach or methods",
+  "key_contributions": [
+    {"text": "claim text", "claim_type": "direct_fact|grounded_summary", "evidence_ids": ["abc123"]}
+  ],
+  "experiments_and_results": [
+    {"text": "result claim text", "claim_type": "direct_fact|grounded_summary", "evidence_ids": ["abc123"]}
+  ],
+  "limitations": [
+    {"text": "limitation text", "claim_type": "grounded_summary|model_inference", "evidence_ids": ["abc123"]}
+  ],
+  "open_questions": [
+    {"text": "open question text", "claim_type": "model_inference", "evidence_ids": []}
+  ],
+  "important_terms": [
+    {"term": "TermName", "definition": "Brief definition.", "evidence_ids": ["abc123"]}
+  ],
+  "recommended_reading_order": ["Introduction", "Method", "Results"],
+  "evidence_summary": "brief summary of evidence coverage and quality",
+  "confidence_note": "sufficient_context|partial_context|insufficient_context"
+}"""
+
+
+def _build_reading_system_prompt() -> str:
+    """Build the system prompt with language instruction injected."""
+    lang_instr = build_response_language_instruction()
+    return f"""You are a research assistant producing a deep reading report from a paper. You are given a context pack containing evidence entries, each with an evidence_id, page range, and full text.
 
 RULES:
 1. Output strictly valid JSON — no markdown, no code fences, no extra text.
@@ -95,54 +130,15 @@ RULES:
 7. If evidence for a claim is insufficient or missing, set claim_type to "model_inference" and mark it as "ai_generated" or "uncertain" — do NOT present it as a verified fact.
 8. Be concise. Each claim should be 1-3 sentences.
 9. Use academic but accessible language.
-10. important_terms: list key technical terms with brief definitions if they appear in the evidence. Cite evidence_ids when available.
-11. recommended_reading_order: suggest 2-5 section reading hints based on the evidence structure.
-12. evidence_summary: briefly describe what evidence was available and its quality.
-13. confidence_note: one of "sufficient_context", "partial_context", or "insufficient_context".
+10. {lang_instr}
+11. important_terms: list key technical terms with brief definitions if they appear in the evidence. Cite evidence_ids when available.
+12. recommended_reading_order: suggest 2-5 section reading hints based on the evidence structure.
+13. evidence_summary: briefly describe what evidence was available and its quality.
+14. confidence_note: one of "sufficient_context", "partial_context", or "insufficient_context".
 
 Output must match this JSON schema exactly:
 
-{
-  "paper_type": "research|survey|theoretical|experimental|unknown",
-  "pet_summary": "3-5 sentence user-friendly summary of what this paper is about",
-  "one_sentence_contribution": "one sentence describing the core contribution",
-  "research_problem": "the problem or question the paper addresses",
-  "method_overview": "brief overview of the approach or methods",
-  "key_contributions": [
-    {
-      "text": "claim text here",
-      "claim_type": "direct_fact|grounded_summary",
-      "evidence_ids": ["abc123def456"]
-    }
-  ],
-  "experiments_and_results": [
-    {
-      "text": "result claim text here",
-      "claim_type": "direct_fact|grounded_summary",
-      "evidence_ids": ["abc123def456"]
-    }
-  ],
-  "limitations": [
-    {
-      "text": "limitation text here",
-      "claim_type": "grounded_summary|model_inference",
-      "evidence_ids": ["abc123def456"]
-    }
-  ],
-  "open_questions": [
-    {
-      "text": "open question text here",
-      "claim_type": "model_inference",
-      "evidence_ids": []
-    }
-  ],
-  "important_terms": [
-    {"term": "TermName", "definition": "Brief definition.", "evidence_ids": ["abc123def456"]}
-  ],
-  "recommended_reading_order": ["Introduction / problem setup", "Method", "Results"],
-  "evidence_summary": "brief summary of evidence coverage and quality",
-  "confidence_note": "sufficient_context|partial_context|insufficient_context"
-}"""
+{_READING_JSON_SCHEMA_DESC}"""
 
 
 def _build_context_text(pack, max_tokens: int = MAX_CONTEXT_TOKENS) -> str:
@@ -248,14 +244,16 @@ async def generate_reading_report(
 
     # 3. Call LLM
     user_prompt = f"CONTEXT PACK (evidence entries with IDs):\n\n{context_text}\n\nProduce the JSON deep reading report now."
+    system_prompt = _build_reading_system_prompt()
+    messages = [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": user_prompt},
+    ]
 
     start = time.perf_counter()
     try:
-        raw_response = await chat_completion(
-            messages=[
-                {"role": "system", "content": READING_SYSTEM_PROMPT},
-                {"role": "user", "content": user_prompt},
-            ],
+        chat_result = await chat_completion(
+            messages=messages,
             model=request.model,
             api_key=request.api_key,
             provider_name=request.provider_name,
@@ -275,36 +273,68 @@ async def generate_reading_report(
 
     latency_ms = (time.perf_counter() - start) * 1000
     diagnostics["latency_ms"] = round(latency_ms, 1)
+    diagnostics["provider_name"] = chat_result.provider_name
+    diagnostics["structured_mode"] = chat_result.structured_mode
 
-    # 4. Parse JSON
-    try:
-        cleaned = raw_response.strip()
-        if cleaned.startswith("```"):
-            lines = cleaned.split("\n")
-            if lines[0].startswith("```"):
-                lines = lines[1:]
-            if lines and lines[-1].strip() == "```":
-                lines = lines[:-1]
-            cleaned = "\n".join(lines)
-        parsed = json.loads(cleaned)
-    except json.JSONDecodeError:
-        logger.warning("JSON parse failed for reading report doc %s", document_id)
-        return ReadResponse(diagnostics={
-            **diagnostics, "status": "failed",
-            "error_code": "json_parse_failed",
-            "message": "LLM 返回格式异常，无法解析为 JSON。请重试。",
-        })
+    # 4. Parse JSON with shared utility
+    parsed, parse_diag = parse_llm_json(
+        chat_result.content,
+        finish_reason=chat_result.finish_reason,
+        structured_mode=chat_result.structured_mode,
+    )
+    diagnostics["parse_error_type"] = parse_diag.parse_error_type
+    diagnostics["retry_count"] = parse_diag.retry_count
+
+    if parsed is None:
+        # 4b. Attempt one repair retry
+        parsed, parse_diag = await _repair_retry_reading(
+            messages=messages,
+            request=request,
+            parse_diag=parse_diag,
+            raw_content=chat_result.content,
+        )
+        diagnostics["parse_error_type"] = parse_diag.parse_error_type
+        diagnostics["retry_count"] = parse_diag.retry_count
+
+        if parsed is None:
+            return ReadResponse(diagnostics={
+                **diagnostics, "status": "failed",
+                "error_code": "json_parse_failed",
+                "message": "LLM 返回格式异常，无法解析为 JSON。请重试。",
+            })
 
     # 5. Validate with Pydantic
     try:
         draft = LLMReportDraft(**parsed)
     except Exception as e:
         logger.warning("Schema validation failed for reading report doc %s: %s", document_id, e)
-        return ReadResponse(diagnostics={
-            **diagnostics, "status": "failed",
-            "error_code": "schema_validation_failed",
-            "message": f"LLM 输出格式不符合要求: {e}",
-        })
+        diagnostics["validation_error_type"] = "pydantic_validation_error"
+        # Attempt one repair retry for schema validation failure
+        parsed, parse_diag = await _repair_retry_reading(
+            messages=messages,
+            request=request,
+            parse_diag=parse_diag,
+            raw_content=chat_result.content,
+            validation_error=str(e),
+        )
+        diagnostics["retry_count"] = parse_diag.retry_count
+
+        if parsed is None:
+            return ReadResponse(diagnostics={
+                **diagnostics, "status": "failed",
+                "error_code": "schema_validation_failed",
+                "message": f"LLM 输出格式不符合要求: {e}",
+            })
+
+        # Retry succeeded, try Pydantic again
+        try:
+            draft = LLMReportDraft(**parsed)
+        except Exception as e2:
+            return ReadResponse(diagnostics={
+                **diagnostics, "status": "failed",
+                "error_code": "schema_validation_failed",
+                "message": f"LLM 输出格式不符合要求: {e2}",
+            })
 
     # 6. Evidence binding
     evidence_map: dict[str, dict] = {}
@@ -536,3 +566,50 @@ async def generate_reading_report(
     diagnostics["status"] = "completed" if report_status == "ready" else report_status
 
     return ReadResponse(report=report, diagnostics=diagnostics)
+
+
+async def _repair_retry_reading(
+    messages: list[dict],
+    request: ReadRequest,
+    parse_diag: ParseDiagnostics,
+    raw_content: str,
+    validation_error: str | None = None,
+) -> tuple[dict | None, ParseDiagnostics]:
+    """Attempt one repair retry for deep reading JSON."""
+    error_desc = validation_error or f"JSON parse error: {parse_diag.parse_error_type}"
+    repair_prompt = build_repair_prompt(
+        schema_description=_READING_JSON_SCHEMA_DESC,
+        validation_error=error_desc,
+        original_response=raw_content,
+    )
+
+    parse_diag.retry_count += 1
+    parse_diag.attempted_modes.append("repair_retry")
+
+    try:
+        repair_result = await chat_completion(
+            messages=[
+                *messages,
+                {"role": "assistant", "content": raw_content[:3000]},
+                {"role": "user", "content": repair_prompt},
+            ],
+            model=request.model,
+            api_key=request.api_key,
+            provider_name=request.provider_name,
+            base_url=request.base_url,
+            temperature=0.2,
+            max_tokens=4096,
+            timeout_seconds=120.0,
+            response_format={"type": "json_object"},
+        )
+        parsed, new_diag = parse_llm_json(
+            repair_result.content,
+            finish_reason=repair_result.finish_reason,
+            structured_mode="repair_retry",
+        )
+        new_diag.retry_count = parse_diag.retry_count
+        new_diag.attempted_modes = parse_diag.attempted_modes
+        return parsed, new_diag
+    except ProviderError:
+        logger.warning("Repair retry failed for reading report doc")
+        return None, parse_diag

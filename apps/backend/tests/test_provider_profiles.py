@@ -173,8 +173,10 @@ def test_profile_response_never_contains_api_key(client):
 def test_provider_test_still_works_with_api_key_per_request(mocker, client):
     """Provider test endpoint still accepts api_key per request."""
     mock_response = mocker.MagicMock()
-    mock_response.choices = [mocker.MagicMock()]
-    mock_response.choices[0].message.content = "Hello!"
+    mock_choice = mocker.MagicMock()
+    mock_choice.message.content = "Hello!"
+    mock_choice.finish_reason = "stop"
+    mock_response.choices = [mock_choice]
 
     mock_client = mocker.MagicMock()
     mock_client.chat.completions.create = mocker.AsyncMock(return_value=mock_response)
@@ -214,8 +216,8 @@ def test_summarize_still_works_with_api_key_per_request(mocker, client):
 
     # Mock LLM
     mock_response = mocker.MagicMock()
-    mock_response.choices = [mocker.MagicMock()]
-    mock_response.choices[0].message.content = json.dumps({
+    mock_choice = mocker.MagicMock()
+    mock_choice.message.content = json.dumps({
         "one_sentence_summary": "A test summary.",
         "research_problem": "",
         "method_overview": "",
@@ -223,6 +225,8 @@ def test_summarize_still_works_with_api_key_per_request(mocker, client):
         "limitations": [],
         "confidence_note": "sufficient_context",
     })
+    mock_choice.finish_reason = "stop"
+    mock_response.choices = [mock_choice]
     mock_client = mocker.MagicMock()
     mock_client.chat.completions.create = mocker.AsyncMock(return_value=mock_response)
     mocker.patch("openai.AsyncOpenAI", return_value=mock_client)
@@ -262,8 +266,8 @@ def test_get_summary_returns_persisted_summary(mocker, client):
     doc_id = resp.json()["document_id"]
 
     mock_response = mocker.MagicMock()
-    mock_response.choices = [mocker.MagicMock()]
-    mock_response.choices[0].message.content = json.dumps({
+    mock_choice = mocker.MagicMock()
+    mock_choice.message.content = json.dumps({
         "one_sentence_summary": "A persisted summary.",
         "research_problem": "A problem.",
         "method_overview": "A method.",
@@ -271,6 +275,8 @@ def test_get_summary_returns_persisted_summary(mocker, client):
         "limitations": ["Limitation 1"],
         "confidence_note": "sufficient_context",
     })
+    mock_choice.finish_reason = "stop"
+    mock_response.choices = [mock_choice]
     mock_client = mocker.MagicMock()
     mock_client.chat.completions.create = mocker.AsyncMock(return_value=mock_response)
     mocker.patch("openai.AsyncOpenAI", return_value=mock_client)

@@ -1,4 +1,5 @@
 import { usePersona } from "./PersonaContext";
+import { PetAvatar } from "./PetAvatar";
 
 const toneLabel: Record<string, string> = {
   cute: "可爱",
@@ -41,9 +42,7 @@ export function PersonaSelector() {
                 color: "#c8d6e5",
               }}
             >
-              <span style={{ fontSize: "1.5rem", flexShrink: 0 }}>
-                {p.tone === "cute" ? "🐧" : "●"}
-              </span>
+              <PetAvatar personaId={p.id} state="idle" size={28} layout="inline-tight" />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "0.2rem" }}>
                   <span style={{ fontWeight: 600, fontSize: "0.9rem" }}>

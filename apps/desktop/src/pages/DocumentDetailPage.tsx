@@ -6,6 +6,7 @@ import { AskThisPaperChat } from "../components/AskThisPaperChat";
 import { ArchiveSuggestion } from "../components/ArchiveSuggestion";
 import { getPersonaCopywritingPack } from "../features/pet/copywriting";
 import { PetPanel } from "../features/pet/PetPanel";
+import { PetAvatar } from "../features/pet/PetAvatar";
 import { usePetTaskState } from "../features/pet/usePetTaskState";
 
 type DetailBackTo =
@@ -439,7 +440,7 @@ export function DocumentDetailPage({ documentId, backTo, onBack, onGoToSettings 
               padding: "1.5rem",
               textAlign: "center",
             }}>
-              <div style={{ fontSize: "2rem", animation: "bounce 1s infinite" }}>🐧</div>
+              <PetAvatar state="reading" size={40} layout="row-centered" />
               <p style={{ color: "#6b7f95", marginTop: "0.5rem" }}>{copy.readingMessage}</p>
             </div>
           )}

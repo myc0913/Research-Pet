@@ -9,6 +9,7 @@ import {
 import { getSecureKeyValue } from "../api/secureKeyStore";
 import { getPersonaCopywritingPack } from "../features/pet/copywriting";
 import { usePetTaskState } from "../features/pet/usePetTaskState";
+import { PetAvatar } from "../features/pet/PetAvatar";
 
 interface Props {
   documentId: string;
@@ -204,9 +205,7 @@ export function AskThisPaperChat({
             textAlign: "center",
           }}
         >
-          <div style={{ fontSize: "2rem", animation: "bounce 1s infinite" }}>
-            🐧
-          </div>
+          <PetAvatar state="thinking" size={40} layout="row-centered" />
           <p style={{ color: "#6b7f95", marginTop: "0.5rem" }}>
             {copy.thinkingMessage}
           </p>
@@ -338,7 +337,7 @@ function AnswerDisplay({
           marginBottom: "0.75rem",
         }}
       >
-        <span style={{ fontSize: "1.3rem" }}>🐧</span>
+        <PetAvatar state="done" size={22} layout="inline-tight" />
         <span style={{ color: "#5cb85c", fontSize: "0.85rem", fontStyle: "italic" }}>
           {response.pet_message}
         </span>
@@ -440,7 +439,7 @@ function InsufficientEvidenceDisplay({
           marginBottom: "0.75rem",
         }}
       >
-        <span style={{ fontSize: "1.3rem" }}>🐧</span>
+        <PetAvatar state="warning" size={22} layout="inline-tight" />
         <span style={{ color: "#f0ad4e", fontSize: "0.85rem", fontStyle: "italic" }}>
           {response.pet_message}
         </span>

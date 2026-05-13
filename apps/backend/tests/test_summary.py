@@ -57,11 +57,13 @@ def _mock_valid_summary_json():
     })
 
 
-def _setup_mock_llm(mocker, content):
+def _setup_mock_llm(mocker, content, finish_reason="stop"):
     """Helper: mock openai.AsyncOpenAI to return the given content."""
     mock_response = mocker.MagicMock()
-    mock_response.choices = [mocker.MagicMock()]
-    mock_response.choices[0].message.content = content
+    mock_choice = mocker.MagicMock()
+    mock_choice.message.content = content
+    mock_choice.finish_reason = finish_reason
+    mock_response.choices = [mock_choice]
 
     mock_client = mocker.MagicMock()
     mock_client.chat.completions.create = mocker.AsyncMock(return_value=mock_response)
@@ -267,3 +269,182 @@ def test_summarize_strips_markdown_fence(mocker, client):
     data = resp.json()
     assert data["summary"] is not None
     assert "novel approach" in data["summary"]["one_sentence_summary"].lower()
+
+
+# ── DeepSeek provider tests ───────────────────────────────────────
+
+
+def test_summarize_deepseek_fenced_json(mocker, client):
+    """DeepSeek provider with fenced JSON returns success."""
+    doc = _import_and_parse(client)
+    doc_id = doc["document_id"]
+
+    fenced_json = "```json\n" + _mock_valid_summary_json() + "\n```"
+    _setup_mock_llm(mocker, fenced_json)
+
+    resp = client.post(
+        f"/api/documents/{doc_id}/summarize",
+        json=_summarize_request({"provider_name": "deepseek", "model": "deepseek-chat"}),
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["summary"] is not None
+    assert data["diagnostics"]["provider_name"] == "deepseek"
+    assert "structured_mode" in data["diagnostics"]
+
+
+def test_summarize_deepseek_malformed_json(mocker, client):
+    """DeepSeek provider malformed JSON returns controlled failure."""
+    doc = _import_and_parse(client)
+    doc_id = doc["document_id"]
+
+    _setup_mock_llm(mocker, "not valid json {{{")
+
+    resp = client.post(
+        f"/api/documents/{doc_id}/summarize",
+        json=_summarize_request({"provider_name": "deepseek", "model": "deepseek-chat"}),
+    )
+    assert resp.status_code == 400
+    detail = resp.json()["detail"].lower()
+    assert "json" in detail or "格式" in detail
+
+
+# ── Extra prose around JSON ───────────────────────────────────────
+
+
+def test_summarize_prose_around_json(mocker, client):
+    """LLM output with prose around JSON is parsed when unambiguous."""
+    doc = _import_and_parse(client)
+    doc_id = doc["document_id"]
+
+    valid_json = _mock_valid_summary_json()
+    prose_output = f"Here is the summary result:\n{valid_json}\nThis concludes the output."
+    _setup_mock_llm(mocker, prose_output)
+
+    resp = client.post(
+        f"/api/documents/{doc_id}/summarize",
+        json=_summarize_request(),
+    )
+    assert resp.status_code == 200, resp.text
+
+
+# ── Repair retry ──────────────────────────────────────────────────
+
+
+def test_summarize_repair_retry_success(mocker, client):
+    """Schema-invalid JSON triggers repair retry that succeeds."""
+    doc = _import_and_parse(client)
+    doc_id = doc["document_id"]
+
+    # First response: schema-invalid (key_contributions is not a list)
+    bad_json = json.dumps({
+        "one_sentence_summary": "A summary.",
+        "key_contributions": "not a list",
+        "confidence_note": "partial_context",
+    })
+    # Repair response: valid
+    good_json = _mock_valid_summary_json()
+
+    bad_response = mocker.MagicMock()
+    bad_choice = mocker.MagicMock()
+    bad_choice.message.content = bad_json
+    bad_choice.finish_reason = "stop"
+    bad_response.choices = [bad_choice]
+
+    good_response = mocker.MagicMock()
+    good_choice = mocker.MagicMock()
+    good_choice.message.content = good_json
+    good_choice.finish_reason = "stop"
+    good_response.choices = [good_choice]
+
+    mock_client = mocker.MagicMock()
+    mock_client.chat.completions.create = mocker.AsyncMock(
+        side_effect=[bad_response, good_response]
+    )
+    mocker.patch("openai.AsyncOpenAI", return_value=mock_client)
+
+    resp = client.post(
+        f"/api/documents/{doc_id}/summarize",
+        json=_summarize_request(),
+    )
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["summary"] is not None
+    # Retry count should be 1
+    assert data["diagnostics"]["retry_count"] == 1
+
+
+def test_summarize_repair_retry_failure(mocker, client):
+    """Both initial and repair retry fail → controlled failure."""
+    doc = _import_and_parse(client)
+    doc_id = doc["document_id"]
+
+    bad_json = json.dumps({
+        "one_sentence_summary": "A summary.",
+        "key_contributions": "not a list",
+        "confidence_note": "partial_context",
+    })
+
+    bad_response = mocker.MagicMock()
+    bad_choice = mocker.MagicMock()
+    bad_choice.message.content = bad_json
+    bad_choice.finish_reason = "stop"
+    bad_response.choices = [bad_choice]
+
+    mock_client = mocker.MagicMock()
+    mock_client.chat.completions.create = mocker.AsyncMock(return_value=bad_response)
+    mocker.patch("openai.AsyncOpenAI", return_value=mock_client)
+
+    resp = client.post(
+        f"/api/documents/{doc_id}/summarize",
+        json=_summarize_request(),
+    )
+    assert resp.status_code == 400
+    assert resp.json()["detail"] is not None
+
+
+# ── Diagnostics ───────────────────────────────────────────────────
+
+
+def test_summarize_diagnostics_contains_parse_status(mocker, client):
+    """Diagnostics include parse_error_type and retry_count."""
+    doc = _import_and_parse(client)
+    doc_id = doc["document_id"]
+
+    _setup_mock_llm(mocker, _mock_valid_summary_json())
+
+    resp = client.post(
+        f"/api/documents/{doc_id}/summarize",
+        json=_summarize_request(),
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    diag = data["diagnostics"]
+    assert "parse_error_type" in diag
+    assert "provider_name" in diag
+    assert "structured_mode" in diag
+    assert "retry_count" in diag
+    # Raw output excerpt must NOT appear in user-visible response body
+    assert "raw_output_excerpt" not in resp.text.lower()
+
+
+# ── Language instruction ──────────────────────────────────────────
+
+
+def test_summary_prompt_contains_zh_cn_language_instruction():
+    """Quick summary system prompt injects zh-CN language instruction."""
+    from research_pet.services.summarize_service import _build_summary_system_prompt
+    prompt = _build_summary_system_prompt()
+    assert "Simplified Chinese" in prompt
+    assert "zh-CN" in prompt
+    assert "JSON keys" in prompt  # JSON keys must remain English
+    assert "excerpts" in prompt.lower() or "Excerpt" in prompt  # evidence excerpts preserved
+
+
+def test_summary_prompt_includes_json_schema():
+    """Quick summary prompt still includes the JSON schema."""
+    from research_pet.services.summarize_service import _build_summary_system_prompt
+    prompt = _build_summary_system_prompt()
+    assert "one_sentence_summary" in prompt
+    assert "key_contributions" in prompt
+    assert "confidence_note" in prompt

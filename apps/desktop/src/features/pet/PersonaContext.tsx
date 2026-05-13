@@ -9,6 +9,7 @@ import {
   initPersonaFromStorage,
   PERSONA_STORAGE_KEY,
 } from "./copywriting";
+import { notifyPetPersonaChanged, buildPayload } from "./personaSync";
 
 interface PersonaContextValue {
   persona: PetPersona;
@@ -39,17 +40,35 @@ export function PersonaProvider({ children }: { children: ReactNode }) {
       if (e.key === PERSONA_STORAGE_KEY && e.newValue) {
         initPersonaFromStorage();
         setPersonaState(getActivePersona());
+        setCopywritingPack(getPersonaCopywritingPack());
+        setSkin(getPersonaSkin());
       }
     };
     window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
+
+    // Custom event for same-window sync (persona selector → provider)
+    const handlePersonaSync = () => {
+      initPersonaFromStorage();
+      setPersonaState(getActivePersona());
+      setCopywritingPack(getPersonaCopywritingPack());
+      setSkin(getPersonaSkin());
+    };
+    window.addEventListener("research_pet:persona_sync", handlePersonaSync);
+
+    return () => {
+      window.removeEventListener("storage", handleStorage);
+      window.removeEventListener("research_pet:persona_sync", handlePersonaSync);
+    };
   }, []);
 
   const setPersona = useCallback((personaId: string) => {
     setModulePersona(personaId);
-    setPersonaState(getActivePersona());
+    const nextPersona = getActivePersona();
+    setPersonaState(nextPersona);
     setCopywritingPack(getPersonaCopywritingPack());
     setSkin(getPersonaSkin());
+    // Notify same-window listeners and trigger cross-window storage event
+    notifyPetPersonaChanged(buildPayload(nextPersona));
   }, []);
 
   return (
@@ -70,6 +89,8 @@ export function usePersona(): PersonaContextValue {
       personas: listAllPersonas(),
       setPersona: (id: string) => {
         setModulePersona(id);
+        const nextPersona = getActivePersona();
+        notifyPetPersonaChanged(buildPayload(nextPersona));
       },
     };
   }

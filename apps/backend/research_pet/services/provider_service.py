@@ -16,7 +16,7 @@ async def test_provider(request: ProviderTestRequest) -> ProviderTestResponse:
     start = time.perf_counter()
 
     try:
-        await chat_completion(
+        result = await chat_completion(
             messages=[{"role": "user", "content": "Hi"}],
             model=request.model,
             api_key=request.api_key,

@@ -105,6 +105,41 @@ function applyTTL(snapshot: PetTaskStateSnapshot): PetTaskStateSnapshot {
   return snapshot;
 }
 
+/** Active TTL timer handle for auto-expiry. */
+let ttlTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Schedule auto-expiry when the snapshot has an expiresAt.
+ *  Clears any previous timer; fires listeners when TTL elapses. */
+function scheduleTtlExpiry(snapshot: PetTaskStateSnapshot): void {
+  if (ttlTimer !== null) {
+    clearTimeout(ttlTimer);
+    ttlTimer = null;
+  }
+  if (!snapshot.expiresAt) return;
+
+  const remaining = snapshot.expiresAt - Date.now();
+  if (remaining <= 0) {
+    // Already expired — force re-evaluation
+    const current = applyTTL(snapshot);
+    if (current.state !== snapshot.state) {
+      writeStored(current);
+      for (const fn of listeners) {
+        try { fn(current); } catch { /* swallow */ }
+      }
+    }
+    return;
+  }
+
+  ttlTimer = setTimeout(() => {
+    ttlTimer = null;
+    const current = getPetTaskState();
+    // getPetTaskState already applies TTL and writes back if expired
+    for (const fn of listeners) {
+      try { fn(current); } catch { /* swallow */ }
+    }
+  }, remaining + 50); // small buffer to ensure Date.now() >= expiresAt
+}
+
 // ── Public API ────────────────────────────────────────────────────────
 
 export function getPetTaskState(): PetTaskStateSnapshot {
@@ -112,12 +147,14 @@ export function getPetTaskState(): PetTaskStateSnapshot {
   if (!stored) {
     const idle = idleSnapshot();
     writeStored(idle);
+    scheduleTtlExpiry(idle);
     return idle;
   }
   const current = applyTTL(stored);
   if (current.updatedAt !== stored.updatedAt) {
     writeStored(current);
   }
+  scheduleTtlExpiry(current);
   return current;
 }
 
@@ -132,6 +169,7 @@ export function setPetTaskState(snapshot: Omit<PetTaskStateSnapshot, "updatedAt"
 
   // Notify local subscribers
   const current = getPetTaskState();
+  scheduleTtlExpiry(current);
   for (const fn of listeners) {
     try { fn(current); } catch { /* swallow listener errors */ }
   }

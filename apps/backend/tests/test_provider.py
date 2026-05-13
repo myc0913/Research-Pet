@@ -35,8 +35,10 @@ def _provider_request(overrides=None):
 def test_provider_test_success(mocker, client):
     """Test connection succeeds with mocked openai chat completion."""
     mock_response = mocker.MagicMock()
-    mock_response.choices = [mocker.MagicMock()]
-    mock_response.choices[0].message.content = "Hello!"
+    mock_choice = mocker.MagicMock()
+    mock_choice.message.content = "Hello!"
+    mock_choice.finish_reason = "stop"
+    mock_response.choices = [mock_choice]
 
     mock_client = mocker.MagicMock()
     mock_client.chat.completions.create = mocker.AsyncMock(return_value=mock_response)
@@ -126,8 +128,10 @@ def test_provider_timeout(mocker, client):
 def test_api_key_not_leaked_in_response(mocker, client):
     """API key is not echoed back in the response."""
     mock_response = mocker.MagicMock()
-    mock_response.choices = [mocker.MagicMock()]
-    mock_response.choices[0].message.content = "Hello!"
+    mock_choice = mocker.MagicMock()
+    mock_choice.message.content = "Hello!"
+    mock_choice.finish_reason = "stop"
+    mock_response.choices = [mock_choice]
 
     mock_client = mocker.MagicMock()
     mock_client.chat.completions.create = mocker.AsyncMock(return_value=mock_response)

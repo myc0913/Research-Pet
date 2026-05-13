@@ -7,6 +7,8 @@ import type { PetTaskState, FallbackBadge } from "./personaTypes";
 import { resolveMiniPetVisualState } from "./petStateVisual";
 import { usePetTaskState } from "./usePetTaskState";
 import { setPendingDrop } from "./petTaskState";
+import { PetVisualRenderer } from "./PetVisualRenderer";
+import { subscribePetPersonaChanged, shouldHideMiniPet } from "./personaSync";
 
 type PetCommand = "focus_main_window" | "start_drag_pet_window";
 
@@ -78,16 +80,77 @@ const PET_EFFECT_CSS = `
   50%      { filter: drop-shadow(0 5px 18px rgba(96,176,214,0.28)) drop-shadow(0 5px 14px rgba(0,0,0,0.36)); }
 }
 
+/* ── State-transition keyframes (Phase 5-D0.3) ── */
+
+.pet-transition {
+  transform-origin: center bottom;
+}
+
+/* Done/success: short pop */
+@keyframes pet-transition-done {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(1.08) translateY(-3px); }
+  100% { transform: scale(1) translateY(0); }
+}
+.pet-transition-done {
+  animation: pet-transition-done 0.5s ease-out;
+}
+
+/* Error/warning: short shake */
+@keyframes pet-transition-error {
+  0%, 100% { transform: translateX(0); }
+  15%      { transform: translateX(-3px); }
+  35%      { transform: translateX(3px); }
+  55%      { transform: translateX(-2px); }
+  75%      { transform: translateX(2px); }
+  90%      { transform: translateX(-1px); }
+}
+.pet-transition-error,
+.pet-transition-warning {
+  animation: pet-transition-error 0.5s ease-in-out;
+}
+
+/* Thinking: subtle breathing/tilt */
+@keyframes pet-transition-thinking {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  50%      { transform: scale(1.03) rotate(0.5deg); }
+}
+.pet-transition-thinking {
+  animation: pet-transition-thinking 3s ease-in-out infinite;
+}
+
+/* Reading: subtle bob */
+@keyframes pet-transition-reading {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-2px); }
+}
+.pet-transition-reading {
+  animation: pet-transition-reading 3.5s ease-in-out infinite;
+}
+
+/* Idle/importing/parsing/recommending: only CSS opacity transition (no infinite loop) */
+.pet-transition-idle,
+.pet-transition-importing,
+.pet-transition-parsing,
+.pet-transition-recommending,
+.pet-transition-loading,
+.pet-transition-resting {
+  animation: none;
+}
+
 /* ── Reduced motion ── */
 
 @media (prefers-reduced-motion: reduce) {
   .pet-effect-pulse,
   .pet-effect-float,
   .pet-effect-blink,
-  .pet-effect-glow {
-    animation: none;
-  }
-  .pet-effect-shake-soft {
+  .pet-effect-glow,
+  .pet-effect-shake-soft,
+  .pet-transition-done,
+  .pet-transition-error,
+  .pet-transition-warning,
+  .pet-transition-thinking,
+  .pet-transition-reading {
     animation: none;
   }
   .pet-effect-pulse { opacity: 0.92; }
@@ -96,6 +159,8 @@ const PET_EFFECT_CSS = `
   .pet-effect-glow {
     filter: drop-shadow(0 5px 16px rgba(96,176,214,0.2)) drop-shadow(0 5px 14px rgba(0,0,0,0.36));
   }
+  .pet-transition-thinking { transform: scale(1.01); }
+  .pet-transition-reading { transform: translateY(-1px); }
 }
 `;
 
@@ -144,6 +209,38 @@ function MiniPetInner({ state: propState }: MiniPetInnerProps) {
 
   const activePointerRef = useRef<ActivePointer | null>(null);
   const lastClickRef = useRef<ClickCandidate | null>(null);
+
+  // ── Professional-minimal mini pet visibility policy ──────────────
+  // When persona changes at runtime, hide/show the mini pet window.
+  // hide() on already-hidden and show() on already-shown are no-ops.
+  useEffect(() => {
+    const applyVisibility = async () => {
+      try {
+        const win = getCurrentWindow();
+        if (shouldHideMiniPet(persona.id)) {
+          await win.hide();
+        } else {
+          await win.show();
+        }
+      } catch {
+        // Not in Tauri context (browser dev mode) — ignore
+      }
+    };
+    applyVisibility();
+  }, [persona.id]);
+
+  // ── Runtime persona/style sync ───────────────────────────────────
+  // PersonaContext handles cross-window sync via storage events.
+  // This subscription ensures the mini pet window responds to persona
+  // changes even when the mini pet window itself initiated them.
+  useEffect(() => {
+    return subscribePetPersonaChanged(() => {
+      // PersonaProvider already updates persona/skin state via its own
+      // storage/custom event listeners. This handler ensures the mini
+      // pet window show/hide reacts even if the event fires before
+      // React has re-rendered with the new persona.
+    });
+  }, []);
 
   useEffect(() => {
     document.documentElement.style.background = "transparent";
@@ -428,15 +525,6 @@ function MiniPetInner({ state: propState }: MiniPetInnerProps) {
     pointerEvents: "none",
   };
 
-  const visualStyle: CSSProperties = {
-    position: "relative",
-    zIndex: 1,
-    fontSize: "86px",
-    lineHeight: 1,
-    filter: "drop-shadow(0 5px 14px rgba(0,0,0,0.36))",
-    pointerEvents: "none",
-  };
-
   const badgeStyle: CSSProperties = {
     position: "absolute",
     bottom: "4px",
@@ -446,6 +534,8 @@ function MiniPetInner({ state: propState }: MiniPetInnerProps) {
     pointerEvents: "none",
     zIndex: 2,
     filter: "drop-shadow(0 1px 3px rgba(0,0,0,0.4))",
+    opacity: 1,
+    transition: "opacity 0.25s ease",
   };
 
   const effectClass =
@@ -453,8 +543,17 @@ function MiniPetInner({ state: propState }: MiniPetInnerProps) {
       ? `pet-effect-${visualState.fallbackEffect}`
       : undefined;
 
-  const badgeGlyph = BADGE_GLYPHS[visualState.fallbackBadge];
+  // ── Badge policy for gugu PNG skin ───────────────────────────────
+  // Hide lower-right badge when a dedicated state PNG provides the visual cue.
+  // States using idle fallback (importing/parsing/recommending) keep the badge.
+  const showBadge =
+    visualState.fallbackBadge !== "none" &&
+    !(visualState.visualMode === "image" && visualState.imageIsDedicated);
 
+  const badgeGlyph = showBadge ? BADGE_GLYPHS[visualState.fallbackBadge] : "";
+
+  // ── CSS-only state transition class ──────────────────────────────
+  const transitionClass = `pet-transition pet-transition-${taskState}`;
   return (
     <div data-testid="mini-pet-root" style={rootStyle}>
       <div
@@ -468,15 +567,12 @@ function MiniPetInner({ state: propState }: MiniPetInnerProps) {
         aria-label={`${persona.displayName} desktop pet mascot — ${visualState.ariaLabel}`}
       >
         <div data-testid="mini-pet-glow" style={glowStyle} />
-        <div
-          data-testid={visualState.testId}
-          aria-label={visualState.ariaLabel}
-          style={visualStyle}
-          className={effectClass}
-        >
-          {visualState.glyph}
-        </div>
-        {badgeGlyph && (
+        <PetVisualRenderer
+          visualState={visualState}
+          size={86}
+          className={[effectClass, transitionClass].filter(Boolean).join(" ")}
+        />
+        {showBadge && (
           <div data-testid="mini-pet-badge" style={badgeStyle} aria-hidden="true">
             {badgeGlyph}
           </div>

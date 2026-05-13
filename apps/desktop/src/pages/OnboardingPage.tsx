@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { PersonaProvider, usePersona } from "../features/pet/PersonaContext";
 import { PersonaSelector } from "../features/pet/PersonaSelector";
+import { PetAvatar } from "../features/pet/PetAvatar";
 import { markOnboardingComplete } from "../features/onboarding/onboardingState";
 import { apiClient } from "../api/client";
 
@@ -119,7 +120,9 @@ function StepIndicator({ current, labels, steps }: { current: number; labels: Re
 function WelcomeStep() {
   return (
     <div>
-      <div style={{ fontSize: "3rem", textAlign: "center", marginBottom: "1rem" }}>🐧</div>
+      <div style={{ textAlign: "center", marginBottom: "1rem" }}>
+        <PetAvatar state="idle" size={56} layout="row-centered" />
+      </div>
       <h1 style={{ color: "#c8d6e5", fontSize: "1.4rem", textAlign: "center", marginBottom: "1rem" }}>
         欢迎来到 Research Pet
       </h1>
@@ -329,8 +332,8 @@ function FinishStep() {
 
   return (
     <div style={{ textAlign: "center" }}>
-      <div style={{ fontSize: "3rem", marginBottom: "1rem" }}>
-        {persona.tone === "cute" ? "🐧✨" : "●✓"}
+      <div style={{ marginBottom: "1rem" }}>
+        <PetAvatar state="done" size={56} layout="row-centered" />
       </div>
       <h2 style={{ ...stepHeadingStyle, textAlign: "center" }}>准备就绪！</h2>
       <p style={paragraphStyle}>
