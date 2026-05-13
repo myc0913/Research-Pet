@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import {
   isOnboardingCompleted,
   markOnboardingComplete,
+  resetOnboarding,
   resetOnboardingForTesting,
   ONBOARDING_STORAGE_KEY,
 } from "./onboardingState";
@@ -57,6 +58,34 @@ describe("onboardingState", () => {
       expect(isOnboardingCompleted()).toBe(false);
       markOnboardingComplete();
       expect(isOnboardingCompleted()).toBe(true);
+    });
+  });
+
+  describe("resetOnboarding", () => {
+    it("removes the key from localStorage", () => {
+      markOnboardingComplete();
+      resetOnboarding();
+      expect(localStorage.getItem(ONBOARDING_STORAGE_KEY)).toBeNull();
+    });
+
+    it("makes isOnboardingCompleted return false", () => {
+      markOnboardingComplete();
+      resetOnboarding();
+      expect(isOnboardingCompleted()).toBe(false);
+    });
+
+    it("is safe when no key exists", () => {
+      expect(() => resetOnboarding()).not.toThrow();
+    });
+
+    it("does not clear other localStorage keys", () => {
+      localStorage.setItem("research_pet.active_persona_id", "gugu-default");
+      localStorage.setItem("research_pet.other_key", "test-value");
+      markOnboardingComplete();
+      resetOnboarding();
+      expect(localStorage.getItem(ONBOARDING_STORAGE_KEY)).toBeNull();
+      expect(localStorage.getItem("research_pet.active_persona_id")).toBe("gugu-default");
+      expect(localStorage.getItem("research_pet.other_key")).toBe("test-value");
     });
   });
 

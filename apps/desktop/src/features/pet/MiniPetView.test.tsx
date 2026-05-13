@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, act } from "@testing-library/react";
 import { MiniPetView } from "./MiniPetView";
 import { setActivePersona } from "./copywriting";
 
@@ -7,14 +7,44 @@ const { invokeMock } = vi.hoisted(() => ({
   invokeMock: vi.fn().mockResolvedValue(undefined),
 }));
 
+// Drag-drop callback storage for tests
+type DragDropCallback = (event: {
+  payload: { type: "over" | "drop" | "leave"; paths?: string[] };
+}) => void;
+let dropCallback: DragDropCallback | null = null;
+
+const unlistenMock = vi.fn();
+
+const { onDragDropEventMock } = vi.hoisted(() => ({
+  onDragDropEventMock: vi.fn((cb: DragDropCallback) => {
+    dropCallback = cb;
+    return Promise.resolve(unlistenMock);
+  }),
+}));
+
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: invokeMock,
 }));
 
+vi.mock("@tauri-apps/api/window", () => ({
+  getCurrentWindow: () => ({
+    onDragDropEvent: onDragDropEventMock,
+  }),
+}));
+
 beforeEach(() => {
   invokeMock.mockClear();
+  onDragDropEventMock.mockClear();
+  unlistenMock.mockClear();
+  dropCallback = null;
+  localStorage.clear();
   // Reset to gugu-default for consistent test baseline
   setActivePersona("gugu-default");
+  // Reset pet task state to idle
+  localStorage.setItem(
+    "research_pet.pet_task_state",
+    JSON.stringify({ state: "idle", source: "idle", updatedAt: 1 }),
+  );
 });
 
 afterEach(() => {
@@ -357,5 +387,229 @@ describe("MiniPetView live task state from transport", () => {
     ptrUp(dragHandle, { pointerId: 1, screenX: 34, screenY: 20 });
 
     expect(invokeMock).toHaveBeenCalledWith("start_drag_pet_window");
+  });
+});
+
+// ── Phase 5-C2: Drag-drop PDF import ────────────────────────────────
+
+describe("MiniPetView drag-drop PDF import", () => {
+  it("registers drag-drop listener on mount", () => {
+    render(<MiniPetView />);
+    expect(onDragDropEventMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("unregisters drag-drop listener on unmount", async () => {
+    const { unmount } = render(<MiniPetView />);
+    // Wait for the async onDragDropEvent setup to complete before unmounting
+    await vi.waitFor(() => {
+      expect(onDragDropEventMock).toHaveBeenCalled();
+    });
+    unmount();
+    expect(unlistenMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("valid PDF drop calls stage_dropped_pdf and focus_main_window", async () => {
+    invokeMock.mockResolvedValue({ file_name: "paper.pdf", file_size: 1024 });
+    render(<MiniPetView />);
+
+    // Simulate Tauri drag-drop event with PDF
+    await act(async () => {
+      dropCallback!({
+        payload: {
+          type: "drop",
+          paths: ["C:\\Users\\test\\paper.pdf"],
+        },
+      });
+    });
+
+    // Should call stage_dropped_pdf
+    expect(invokeMock).toHaveBeenCalledWith("stage_dropped_pdf", {
+      path: "C:\\Users\\test\\paper.pdf",
+    });
+
+    // Should call focus_main_window after staging succeeds
+    expect(invokeMock).toHaveBeenCalledWith("focus_main_window");
+
+    // Should set pending drop in localStorage
+    const pendingRaw = localStorage.getItem("research_pet.pending_drop");
+    expect(pendingRaw).not.toBeNull();
+    const pending = JSON.parse(pendingRaw!);
+    expect(pending.file_name).toBe("paper.pdf");
+  });
+
+  it("non-PDF drop publishes warning and does not call stage_dropped_pdf", async () => {
+    render(<MiniPetView />);
+
+    await act(async () => {
+      dropCallback!({
+        payload: {
+          type: "drop",
+          paths: ["C:\\Users\\test\\image.png"],
+        },
+      });
+    });
+
+    // Should NOT call stage_dropped_pdf
+    expect(invokeMock).not.toHaveBeenCalledWith("stage_dropped_pdf", expect.anything());
+
+    // Should publish warning task state
+    const stateRaw = localStorage.getItem("research_pet.pet_task_state");
+    expect(stateRaw).not.toBeNull();
+    const state = JSON.parse(stateRaw!);
+    expect(state.state).toBe("warning");
+    expect(state.source).toBe("import");
+  });
+
+  it("non-PDF drop with mixed files publishes warning", async () => {
+    // Mixed files but NONE is PDF
+    render(<MiniPetView />);
+
+    await act(async () => {
+      dropCallback!({
+        payload: {
+          type: "drop",
+          paths: ["C:\\a.txt", "C:\\b.docx"],
+        },
+      });
+    });
+
+    expect(invokeMock).not.toHaveBeenCalledWith("stage_dropped_pdf", expect.anything());
+
+    const stateRaw = localStorage.getItem("research_pet.pet_task_state");
+    const state = JSON.parse(stateRaw!);
+    expect(state.state).toBe("warning");
+  });
+
+  it("drop with no paths does nothing", async () => {
+    render(<MiniPetView />);
+
+    await act(async () => {
+      dropCallback!({
+        payload: {
+          type: "drop",
+          paths: [],
+        },
+      });
+    });
+
+    expect(invokeMock).not.toHaveBeenCalledWith("stage_dropped_pdf", expect.anything());
+  });
+
+  it("over and leave events do not trigger import", async () => {
+    render(<MiniPetView />);
+
+    await act(async () => {
+      dropCallback!({ payload: { type: "over" } });
+    });
+    expect(invokeMock).not.toHaveBeenCalledWith("stage_dropped_pdf", expect.anything());
+
+    await act(async () => {
+      dropCallback!({ payload: { type: "leave" } });
+    });
+    expect(invokeMock).not.toHaveBeenCalledWith("stage_dropped_pdf", expect.anything());
+  });
+
+  it("case-insensitive PDF extension matching", async () => {
+    invokeMock.mockResolvedValue({ file_name: "Paper.PDF", file_size: 2048 });
+    render(<MiniPetView />);
+
+    await act(async () => {
+      dropCallback!({
+        payload: {
+          type: "drop",
+          paths: ["C:\\Users\\test\\Paper.PDF"],
+        },
+      });
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith("stage_dropped_pdf", {
+      path: "C:\\Users\\test\\Paper.PDF",
+    });
+  });
+
+  it("first PDF accepted among mixed files", async () => {
+    invokeMock.mockResolvedValue({ file_name: "first.pdf", file_size: 1024 });
+    render(<MiniPetView />);
+
+    await act(async () => {
+      dropCallback!({
+        payload: {
+          type: "drop",
+          paths: ["C:\\image.png", "C:\\first.pdf", "C:\\second.pdf"],
+        },
+      });
+    });
+
+    // Should call stage_dropped_pdf with first PDF found
+    expect(invokeMock).toHaveBeenCalledWith("stage_dropped_pdf", {
+      path: "C:\\first.pdf",
+    });
+  });
+
+  it("stage_dropped_pdf failure publishes error", async () => {
+    invokeMock.mockRejectedValueOnce(new Error("文件过大"));
+    render(<MiniPetView />);
+
+    await act(async () => {
+      dropCallback!({
+        payload: {
+          type: "drop",
+          paths: ["C:\\big.pdf"],
+        },
+      });
+    });
+
+    // Should NOT focus main window on failure
+    expect(invokeMock).not.toHaveBeenCalledWith("focus_main_window");
+
+    // Should publish error task state
+    const stateRaw = localStorage.getItem("research_pet.pet_task_state");
+    const state = JSON.parse(stateRaw!);
+    expect(state.state).toBe("error");
+    expect(state.source).toBe("import");
+  });
+});
+
+describe("MiniPetView drag-drop preserves existing behavior", () => {
+  it("drag-to-move still works after drag-drop listener registered", () => {
+    render(<MiniPetView />);
+    const dragHandle = screen.getByTestId("mini-pet-drag-handle");
+
+    ptrDown(dragHandle, { pointerId: 1, screenX: 20, screenY: 20 });
+    ptrMove(dragHandle, { pointerId: 1, screenX: 34, screenY: 20 });
+    ptrUp(dragHandle, { pointerId: 1, screenX: 34, screenY: 20 });
+
+    expect(invokeMock).toHaveBeenCalledWith("start_drag_pet_window");
+    expect(onDragDropEventMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("double-click still works after drag-drop listener registered", () => {
+    render(<MiniPetView />);
+    const dragHandle = screen.getByTestId("mini-pet-drag-handle");
+
+    ptrDown(dragHandle, { pointerId: 1, screenX: 20, screenY: 20 });
+    ptrUp(dragHandle, { pointerId: 1, screenX: 20, screenY: 20 });
+    ptrDown(dragHandle, { pointerId: 2, screenX: 21, screenY: 20 });
+    ptrUp(dragHandle, { pointerId: 2, screenX: 21, screenY: 20 });
+
+    expect(invokeMock).toHaveBeenCalledWith("focus_main_window");
+  });
+
+  it("no text/buttons/panels added for drag-drop", () => {
+    const { container } = render(<MiniPetView />);
+
+    expect(container.textContent).not.toContain("drop");
+    expect(container.textContent).not.toContain("import here");
+    expect(container.textContent).not.toContain("drag");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("still mascot-only after drag-drop listener registered", () => {
+    const { container } = render(<MiniPetView />);
+
+    expect(container.textContent).not.toContain("✓");
+    expect(container.textContent).not.toContain("Open");
+    expect(container.textContent).not.toContain("provider");
+    expect(container.innerHTML).not.toContain("<details>");
   });
 });

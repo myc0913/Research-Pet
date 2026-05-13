@@ -4,6 +4,8 @@
  *  task state and the mini pet window can subscribe without Tauri Rust changes.
  *  localStorage `storage` events fire in cross-window contexts within the
  *  same origin (Tauri WebView2 / browser).
+ *
+ *  Phase 5-C2: Extended with PendingDropSnapshot for drop-to-pet import.
  */
 
 import type { PetTaskState } from "./personaTypes";
@@ -170,4 +172,97 @@ if (typeof window !== "undefined") {
       try { fn(current); } catch { /* swallow */ }
     }
   });
+}
+
+// ── Phase 5-C2: Pending drop transport for drop-to-pet import ──────────
+
+export interface PendingDropSnapshot {
+  file_name: string;
+  timestamp: number;
+  /** Monotonic counter to detect stale/duplicate notifications. */
+  seq: number;
+}
+
+const PENDING_DROP_KEY = "research_pet.pending_drop";
+const PENDING_DROP_EVENT = "research_pet:pending_drop";
+const PENDING_DROP_MAX_AGE_MS = 120_000; // 2 minutes — drop is stale after this
+
+let pendingDropSeq = 0;
+
+export function setPendingDrop(file_name: string): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    pendingDropSeq += 1;
+    const snapshot: PendingDropSnapshot = {
+      file_name,
+      timestamp: Date.now(),
+      seq: pendingDropSeq,
+    };
+    localStorage.setItem(PENDING_DROP_KEY, JSON.stringify(snapshot));
+  } catch {
+    // storage full — silently ignore
+  }
+}
+
+export function getPendingDrop(): PendingDropSnapshot | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const raw = localStorage.getItem(PENDING_DROP_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PendingDropSnapshot;
+    // Validate required fields
+    if (!parsed.file_name || typeof parsed.timestamp !== "number" || typeof parsed.seq !== "number") {
+      return null;
+    }
+    // Stale check
+    if (Date.now() - parsed.timestamp > PENDING_DROP_MAX_AGE_MS) {
+      clearPendingDrop();
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingDrop(): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.removeItem(PENDING_DROP_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+/** Subscribe to pending drop changes (cross-window via storage event). */
+type PendingDropListener = (snapshot: PendingDropSnapshot | null) => void;
+const pendingDropListeners = new Set<PendingDropListener>();
+
+export function subscribePendingDrop(fn: PendingDropListener): () => void {
+  pendingDropListeners.add(fn);
+  return () => { pendingDropListeners.delete(fn); };
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (e.key !== PENDING_DROP_KEY) return;
+    const snapshot = getPendingDrop();
+    for (const fn of pendingDropListeners) {
+      try { fn(snapshot); } catch { /* swallow */ }
+    }
+  });
+
+  // Same-window custom event for test / same-window notification
+  window.addEventListener(PENDING_DROP_EVENT, () => {
+    const snapshot = getPendingDrop();
+    for (const fn of pendingDropListeners) {
+      try { fn(snapshot); } catch { /* swallow */ }
+    }
+  });
+}
+
+export function dispatchPendingDropEvent(): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(PENDING_DROP_EVENT));
+  }
 }

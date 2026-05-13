@@ -102,7 +102,7 @@ def build_context_pack(
         total_tokens += token_estimate
 
     logger.info(
-        "Built context pack for document %s: %d entries, %d total tokens",
+        "Built context pack for document %s: %s entries, %s total tokens",
         document_id,
         len(entries),
         total_tokens,

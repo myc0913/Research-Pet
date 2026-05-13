@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { CSSProperties, PointerEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PersonaProvider, usePersona } from "./PersonaContext";
 import type { PetTaskState, FallbackBadge } from "./personaTypes";
 import { resolveMiniPetVisualState } from "./petStateVisual";
 import { usePetTaskState } from "./usePetTaskState";
+import { setPendingDrop } from "./petTaskState";
 
 type PetCommand = "focus_main_window" | "start_drag_pet_window";
 
@@ -133,7 +135,7 @@ interface MiniPetInnerProps {
 
 function MiniPetInner({ state: propState }: MiniPetInnerProps) {
   const { persona, skin } = usePersona();
-  const { state: liveState } = usePetTaskState();
+  const { state: liveState, publishState } = usePetTaskState();
 
   // Live transport state takes precedence; prop acts as fallback (tests).
   const taskState: PetTaskState = liveState !== "idle" ? liveState : propState;
@@ -171,6 +173,106 @@ function MiniPetInner({ state: propState }: MiniPetInnerProps) {
       }
     };
   }, []);
+
+  // ── Phase 5-C2: Drag-drop PDF import ─────────────────────────────
+  const pendingDropRef = useRef(false);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+
+    const setupDragDrop = async () => {
+      try {
+        const window = getCurrentWindow();
+        unlisten = await window.onDragDropEvent((event) => {
+          // Don't process if we already have a pending drop
+          if (pendingDropRef.current) return;
+
+          if (event.payload.type === "over") {
+            // Check if any dragged file is PDF for cursor feedback
+            // (browser shows default cursor; no action needed for MVP)
+            return;
+          }
+
+          if (event.payload.type === "leave") {
+            return;
+          }
+
+          if (event.payload.type === "drop") {
+            const paths: string[] = event.payload.paths;
+            if (!paths || paths.length === 0) return;
+
+            // Find first PDF
+            const pdfPath = paths.find(
+              (p) => p.toLowerCase().endsWith(".pdf"),
+            );
+
+            if (!pdfPath) {
+              // No PDF in drop — publish warning only
+              publishState("warning", "import", {
+                temporary: true,
+                reason: "拖入的文件不是 PDF",
+              });
+              return;
+            }
+
+            // Multiple files warning — only first PDF accepted for MVP
+            const pdfCount = paths.filter((p) =>
+              p.toLowerCase().endsWith(".pdf"),
+            ).length;
+            if (paths.length > 1 || pdfCount > 1) {
+              console.info(
+                `mini pet drop: ${paths.length} files (${pdfCount} PDFs), accepting first PDF only`,
+              );
+            }
+
+            pendingDropRef.current = true;
+
+            // Stage the PDF via Rust command
+            invoke("stage_dropped_pdf", { path: pdfPath })
+              .then((meta: unknown) => {
+                const { file_name } = meta as {
+                  file_name: string;
+                  file_size: number;
+                };
+                // Set transient pending drop flag for main window
+                setPendingDrop(file_name);
+                // Publish importing state
+                publishState("importing", "import", {
+                  reason: "从桌面宠物接收 PDF",
+                });
+                // Focus main window
+                invoke("focus_main_window").catch(() => {
+                  /* ignore — main window may already be visible */
+                });
+                // Reset pending flag after a short delay to allow
+                // main window to pick up the drop
+                setTimeout(() => {
+                  pendingDropRef.current = false;
+                }, 3000);
+              })
+              .catch((error: unknown) => {
+                const msg =
+                  error instanceof Error ? error.message : String(error);
+                console.error("mini pet drop: stage failed:", msg);
+                publishState("error", "import", {
+                  temporary: true,
+                  reason: msg || "无法读取 PDF 文件",
+                });
+                pendingDropRef.current = false;
+              });
+          }
+        });
+      } catch {
+        // Not in Tauri context (browser dev mode) — silently ignore
+      }
+    };
+
+    setupDragDrop();
+
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, [publishState]);
 
   const runCommand = useCallback((command: PetCommand, actionLabel: string) => {
     console.info(`mini pet ${actionLabel}`);

@@ -246,8 +246,52 @@ The `MiniPetView` component rendered in the mini pet floating window:
 - Must not contain backend business logic or backend polling.
 - Must not be visible in browser dev mode (guarded by `?window=pet` URL detection).
 - Double-click must invoke `focus_main_window` Tauri command to show/focus the main window, and drag movement must not open main accidentally.
-- Future PDF drop-to-pet import is reserved but not implemented in Phase 5-A3.3.
+- **PDF drop-to-pet import (Phase 5-C2)**: `MiniPetView` uses Tauri `getCurrentWindow().onDragDropEvent()` to detect file drops. It validates `.pdf` extension, calls `stage_dropped_pdf` Rust command to stage file bytes, sets a transient localStorage pending-drop flag, invokes `focus_main_window`, and publishes `importing` pet task state. The main window `DocumentLibraryPage` detects the flag, calls `consume_staged_pdf` Rust command, creates a browser File, and calls the existing `apiClient.importAndParse(file)` flow. File data lives only in Rust managed state — never in localStorage. Drop-to-pet does NOT bypass import, preflight, or duplicate handling. Drag-to-move and double-click are preserved because Tauri drag-drop events are separate from pointer events.
 - State visuals: `MiniPetView` consumes resolved `MiniPetVisualState` via `resolveMiniPetVisualState()`. It may render small fallback accent badges and CSS-only effects around the pet body per state. All state visual logic lives in the resolver, not in `MiniPetView`.
+
+#### 4.3b Drop-to-Pet PDF Import Boundary (Phase 5-C2)
+
+The drop-to-pet import flow is a cross-surface handoff that must preserve the existing import/duplicate/preflight path:
+
+```text
+Mini Pet Window (Tauri "pet" window)
+  ├── Tauri onDragDropEvent → file paths
+  ├── Validate .pdf extension
+  ├── stage_dropped_pdf Rust command → reads file bytes → Rust StagedPdfState
+  ├── Set localStorage transient pending-drop flag (fileName, timestamp only)
+  ├── invoke focus_main_window
+  └── publish pet task state "importing"
+
+Main Research Window (Tauri "main" window)
+  └── DocumentLibraryPage
+      ├── Detect pending-drop via localStorage + storage event
+      ├── consume_staged_pdf Rust command → base64 bytes + metadata
+      ├── Construct browser File from bytes
+      ├── Call existing apiClient.importAndParse(file)  ← SAME IMPORT PATH
+      │   └── Backend /api/documents/import-and-parse (unchanged)
+      │       └── Backend duplicate_strategy logic (unchanged)
+      ├── Publish pet task state "done" / "error"
+      └── Clear pending-drop flag
+```
+
+Key rules:
+- `MiniPetView` is a desktop-pet surface and can receive file-drop events.
+- `DocumentLibraryPage` remains the owner of the import UI/state.
+- The import API/client (`apiClient.importAndParse`) remains the single import path.
+- Duplicate/preflight remains the source of truth for duplicate handling.
+- Pet task-state transport only mirrors progress; it does not define import state.
+- File byte data lives only in Rust `StagedPdfState` (in-memory, cleared on consume).
+- The localStorage pending-drop flag carries only `fileName` and `timestamp` — no file path, no file data.
+- Tauri `onDragDropEvent` (window-level) is separate from pointer events (DOM-level); drag-to-move and double-click are not affected.
+- No backend import rewrite; no auto-reading after import; no non-PDF import; no batch import.
+- File size guard: > 100MB PDFs rejected by Rust command.
+
+File ownership:
+- `apps/desktop/src-tauri/src/commands.rs`: StagedPdfState, stage_dropped_pdf, consume_staged_pdf, check_staged_pdf
+- `apps/desktop/src-tauri/src/lib.rs`: Command registration + state management
+- `apps/desktop/src/features/pet/MiniPetView.tsx`: Drop detection, validation, staging, focus, state publishing
+- `apps/desktop/src/features/pet/petTaskState.ts`: PendingDropSnapshot type + localStorage transport
+- `apps/desktop/src/pages/DocumentLibraryPage.tsx`: Consume staged PDF, construct File, import via existing flow
 
 ### 4.4 `api/`
 
@@ -497,6 +541,54 @@ Persona config → <data_dir>/config/persona.json (active persona id + overrides
 Built-in personas → apps/backend/research_pet/config/personas/ (default definitions)
 User overrides → merged on top of built-in, never mutate built-in files
 ```
+
+### Provider Preset Boundary (Phase 5-C1.1)
+
+Provider presets are frontend convenience defaults only. They exist so users do not need to manually know base URL and model names for common providers.
+
+```text
+ProviderPreset (frontend TypeScript only):
+  - id, displayName, description
+  - apiKeyHelpUrl (link to provider's API key management page)
+  - defaultBaseUrl, recommendedModels[], defaultModel
+  - isCustom: boolean
+
+Built-in presets: LongCat, DeepSeek, OpenAI, Custom
+```
+
+Key rules:
+- Presets are UI sugar — they fill form fields, nothing more.
+- User can manually edit base_url/model after selecting a preset.
+- Selecting a preset must not overwrite existing saved provider config without explicit user save action.
+- API keys are never stored in localStorage or preset config.
+- No preset implies any guarantee of provider availability or model correctness.
+- No backend API change is required for presets.
+
+### Onboarding Live Guidance Boundary (Phase 5-C1.1)
+
+Onboarding steps may read existing frontend-accessible state to show live guidance:
+
+```text
+ALLOWED:
+  - Check whether at least one provider profile is saved (via existing listProfiles API)
+  - Show document count (via existing listDocuments API)
+  - Link to existing ProviderSettings / DocumentLibrary pages
+  - Friendly fallback messages when API calls fail
+
+FORBIDDEN:
+  - Blocking onboarding progress on provider config or document import
+  - Requiring backend health/ready before finishing onboarding
+  - Exposing raw API errors or diagnostics in onboarding UI
+  - Modifying provider/import/reading service internals
+```
+
+### Reopen Onboarding (Phase 5-C1.2)
+
+Settings/ProviderSettingsPage exposes a minimal "重新查看新手引导" entry:
+
+- Resets `research_pet.onboarding_completed` in localStorage only.
+- Must not delete documents, provider profiles, persona config, projects, or reports.
+- The user is redirected to onboarding on next App render after reset.
 
 ## 10. Refactor Policy
 

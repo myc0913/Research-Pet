@@ -94,7 +94,7 @@ class DocumentService:
         self._repo.save_version(version)
 
         logger.info(
-            "Imported document %s: %s (%d bytes, sha256=%s)",
+            "Imported document %s: %s (%s bytes, sha256=%s)",
             doc.document_id, filename, file_size, file_sha256[:16],
         )
 
@@ -170,7 +170,7 @@ class DocumentService:
 
         chunk_count = self._repo.get_chunk_count(document_id)
         logger.info(
-            "Parsed document %s: %d pages, %d chunks",
+            "Parsed document %s: %s pages, %s chunks",
             document_id, page_count, chunk_count,
         )
 

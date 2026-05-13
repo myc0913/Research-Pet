@@ -265,3 +265,173 @@ pub fn delete_secure_key(service: String, account: String) -> Result<(), String>
     eprintln!("delete_secure_key: service={service} account={account} deleted ok");
     Ok(())
 }
+
+// ── Phase 5-C2: Drop-to-pet PDF staging ──────────────────────────────
+
+use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
+use std::sync::Mutex;
+
+const MAX_PDF_BYTES: u64 = 100 * 1024 * 1024; // 100 MB
+const PDF_EXT: &str = ".pdf";
+
+pub struct StagedPdf {
+    pub file_name: String,
+    pub file_size: u64,
+    pub data: Vec<u8>,
+}
+
+pub struct StagedPdfState(pub Mutex<Option<StagedPdf>>);
+
+#[derive(Serialize)]
+pub struct StagedPdfMeta {
+    pub file_name: String,
+    pub file_size: u64,
+}
+
+#[derive(Serialize)]
+pub struct StagedPdfPayload {
+    pub file_name: String,
+    pub file_size: u64,
+    pub mime_type: String,
+    pub data_base64: String,
+}
+
+/// Stage a dropped PDF file for later consumption by the main window.
+/// Reads the file bytes into managed state and returns metadata.
+#[tauri::command]
+pub fn stage_dropped_pdf(
+    path: String,
+    state: tauri::State<StagedPdfState>,
+) -> Result<StagedPdfMeta, String> {
+    eprintln!("stage_dropped_pdf: path={path}");
+
+    // Validate .pdf extension (case-insensitive)
+    let path_lower = path.to_lowercase();
+    if !path_lower.ends_with(PDF_EXT) {
+        eprintln!("stage_dropped_pdf: rejected non-PDF path={path}");
+        return Err("只支持导入 PDF 文件（.pdf）。请拖入一个 PDF 文件。".to_string());
+    }
+
+    // Extract file name
+    let file_name = std::path::Path::new(&path)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "unknown.pdf".to_string());
+
+    // Check file size before reading
+    let metadata = std::fs::metadata(&path).map_err(|e| {
+        eprintln!("stage_dropped_pdf: cannot stat path={path}: {e}");
+        format!("无法读取文件信息: {e}")
+    })?;
+
+    let file_size = metadata.len();
+    if file_size > MAX_PDF_BYTES {
+        eprintln!("stage_dropped_pdf: file too large ({file_size} bytes) path={path}");
+        return Err(format!(
+            "PDF 文件过大（{} MB）。MVP 限制为 100 MB 以内。",
+            file_size / (1024 * 1024)
+        ));
+    }
+
+    if file_size == 0 {
+        eprintln!("stage_dropped_pdf: empty file path={path}");
+        return Err("PDF 文件为空，无法导入。".to_string());
+    }
+
+    // Read file bytes
+    let data = std::fs::read(&path).map_err(|e| {
+        eprintln!("stage_dropped_pdf: read failed path={path}: {e}");
+        format!("无法读取 PDF 文件: {e}")
+    })?;
+
+    eprintln!(
+        "stage_dropped_pdf: read {} bytes from {file_name}",
+        data.len()
+    );
+
+    // Store in managed state
+    let staged = StagedPdf {
+        file_name: file_name.clone(),
+        file_size,
+        data,
+    };
+
+    let mut guard = state.0.lock().map_err(|e| {
+        eprintln!("stage_dropped_pdf: lock failed: {e}");
+        "内部状态错误，请重试。".to_string()
+    })?;
+
+    *guard = Some(staged);
+
+    eprintln!("stage_dropped_pdf: staged ok file_name={file_name} size={file_size}");
+    Ok(StagedPdfMeta {
+        file_name,
+        file_size,
+    })
+}
+
+/// Consume the staged PDF and return its data as base64.
+/// Clears the staged state after consumption.
+#[tauri::command]
+pub fn consume_staged_pdf(
+    state: tauri::State<StagedPdfState>,
+) -> Result<Option<StagedPdfPayload>, String> {
+    eprintln!("consume_staged_pdf: attempting consume");
+
+    let mut guard = state.0.lock().map_err(|e| {
+        eprintln!("consume_staged_pdf: lock failed: {e}");
+        "内部状态错误，请重试。".to_string()
+    })?;
+
+    let staged = match guard.take() {
+        Some(s) => s,
+        None => {
+            eprintln!("consume_staged_pdf: no staged PDF");
+            return Ok(None);
+        }
+    };
+
+    let data_base64 = BASE64.encode(&staged.data);
+
+    eprintln!(
+        "consume_staged_pdf: consumed file_name={} size={} base64_len={}",
+        staged.file_name,
+        staged.file_size,
+        data_base64.len()
+    );
+
+    Ok(Some(StagedPdfPayload {
+        file_name: staged.file_name,
+        file_size: staged.file_size,
+        mime_type: "application/pdf".to_string(),
+        data_base64,
+    }))
+}
+
+/// Check whether a PDF is currently staged (without consuming it).
+#[tauri::command]
+pub fn check_staged_pdf(
+    state: tauri::State<StagedPdfState>,
+) -> Result<Option<StagedPdfMeta>, String> {
+    let guard = state.0.lock().map_err(|e| {
+        eprintln!("check_staged_pdf: lock failed: {e}");
+        "内部状态错误，请重试。".to_string()
+    })?;
+
+    match &*guard {
+        Some(staged) => {
+            eprintln!(
+                "check_staged_pdf: staged file_name={} size={}",
+                staged.file_name, staged.file_size
+            );
+            Ok(Some(StagedPdfMeta {
+                file_name: staged.file_name.clone(),
+                file_size: staged.file_size,
+            }))
+        }
+        None => {
+            eprintln!("check_staged_pdf: no staged PDF");
+            Ok(None)
+        }
+    }
+}

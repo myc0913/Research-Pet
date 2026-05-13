@@ -1,4 +1,4 @@
-/** Phase 5-C1.0: First-run onboarding state persisted to localStorage.
+/** Phase 5-C1.1: First-run onboarding state persisted to localStorage.
  *  Safe fallback for corrupt/invalid data; no backend calls required. */
 
 export const ONBOARDING_STORAGE_KEY = "research_pet.onboarding_completed";
@@ -26,11 +26,19 @@ export function markOnboardingComplete(): void {
   }
 }
 
-export function resetOnboardingForTesting(): void {
+/** Reset onboarding so it shows again on next App render.
+ *  Only removes the onboarding flag. Does NOT touch documents, provider
+ *  config, persona, projects, reports, or any other data. */
+export function resetOnboarding(): void {
   try {
     if (typeof localStorage === "undefined") return;
     localStorage.removeItem(ONBOARDING_STORAGE_KEY);
   } catch {
     // silently ignore
   }
+}
+
+/** @deprecated Use resetOnboarding() instead. */
+export function resetOnboardingForTesting(): void {
+  resetOnboarding();
 }

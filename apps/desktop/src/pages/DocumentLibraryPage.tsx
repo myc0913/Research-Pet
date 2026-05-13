@@ -1,11 +1,28 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { apiClient, type DocumentListItem } from "../api/client";
+import { computeFileSha256 } from "../api/fileUtils";
 import { PetPanel } from "../features/pet/PetPanel";
 import { usePetTaskState } from "../features/pet/usePetTaskState";
+import {
+  getPendingDrop,
+  clearPendingDrop,
+  subscribePendingDrop,
+} from "../features/pet/petTaskState";
 
 interface Props {
   onSelectDocument: (id: string) => void;
   onBackToHome: () => void;
+}
+
+type DuplicateAction = "open_existing" | "force_import";
+
+interface DuplicateDecision {
+  sha256: string;
+  file_name: string;
+  existing_doc_id: string;
+  existing_title: string;
+  file: File;
 }
 
 export function DocumentLibraryPage({ onSelectDocument, onBackToHome }: Props) {
@@ -15,6 +32,9 @@ export function DocumentLibraryPage({ onSelectDocument, onBackToHome }: Props) {
   const [errorMessage, setErrorMessage] = useState("");
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState("");
+  const [dropMessage, setDropMessage] = useState("");
+  const [duplicateDecision, setDuplicateDecision] = useState<DuplicateDecision | null>(null);
+  const [preflightActive, setPreflightActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadDocuments = async () => {
@@ -33,26 +53,182 @@ export function DocumentLibraryPage({ onSelectDocument, onBackToHome }: Props) {
     loadDocuments();
   }, []);
 
+  // ── Phase 5-C2.1: Shared import handler with duplicate preflight ──
+
+  const executeImport = useCallback(
+    async (file: File) => {
+      setImporting(true);
+      setImportError("");
+      setDropMessage("");
+      publishState("importing", "import");
+      try {
+        await apiClient.importAndParse(file);
+        await loadDocuments();
+        publishState("done", "import", { temporary: true });
+      } catch (err) {
+        setImportError(err instanceof Error ? err.message : "导入失败");
+        publishState("error", "import", { temporary: true });
+      } finally {
+        setImporting(false);
+      }
+    },
+    [publishState],
+  );
+
+  /** Shared preflight entry point for both manual and drop-to-pet paths. */
+  const startImportFlow = useCallback(
+    async (file: File, source: "manual" | "mini_pet_drop") => {
+      setImportError("");
+      setDuplicateDecision(null);
+
+      if (source === "mini_pet_drop") {
+        setDropMessage("已从桌面宠物接收 PDF，正在检查…");
+      }
+
+      setPreflightActive(true);
+      try {
+        // Compute SHA256 client-side
+        const sha256 = await computeFileSha256(file);
+
+        // Check against existing documents (by matching file_size first, then detail)
+        const list = await apiClient.listDocuments();
+        const candidates = list.documents.filter(
+          (d) => d.file_size === file.size,
+        );
+
+        for (const candidate of candidates) {
+          try {
+            const detail = await apiClient.getDocument(candidate.document_id);
+            if (detail.file_sha256 === sha256) {
+              // Exact duplicate found — show decision UI
+              setDuplicateDecision({
+                sha256,
+                file_name: file.name,
+                existing_doc_id: detail.document_id,
+                existing_title: detail.title,
+                file,
+              });
+              setPreflightActive(false);
+              publishState("warning", "import", {
+                temporary: true,
+                reason: "检测到重复文档",
+              });
+              return;
+            }
+          } catch {
+            // Skip documents that fail to load detail
+          }
+        }
+
+        // No duplicate found — proceed with import
+        if (source === "mini_pet_drop") {
+          setDropMessage("已从桌面宠物接收 PDF，正在导入…");
+        }
+        await executeImport(file);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setImportError(`导入检查失败: ${msg}`);
+        publishState("error", "import", { temporary: true });
+      } finally {
+        setPreflightActive(false);
+      }
+    },
+    [executeImport, publishState],
+  );
+
+  const handleDuplicateAction = useCallback(
+    async (action: DuplicateAction) => {
+      if (!duplicateDecision) return;
+
+      if (action === "open_existing") {
+        setDuplicateDecision(null);
+        publishState("done", "import", { temporary: true });
+        onSelectDocument(duplicateDecision.existing_doc_id);
+        return;
+      }
+
+      if (action === "force_import") {
+        const file = duplicateDecision.file;
+        setDuplicateDecision(null);
+        setDropMessage("正在强制导入重复文档…");
+        await executeImport(file);
+        return;
+      }
+    },
+    [duplicateDecision, executeImport, publishState, onSelectDocument],
+  );
+
+  const cancelDuplicate = useCallback(() => {
+    setDuplicateDecision(null);
+    setDropMessage("");
+    publishState("idle", "import");
+  }, [publishState]);
+
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    setImporting(true);
-    setImportError("");
-    publishState("importing", "import");
-    try {
-      await apiClient.importAndParse(file);
-      await loadDocuments();
-      publishState("done", "import", { temporary: true });
-    } catch (err) {
-      setImportError(err instanceof Error ? err.message : "导入失败");
-      publishState("error", "import", { temporary: true });
-    } finally {
-      setImporting(false);
-      // Reset input so same file can be imported again
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
+    await startImportFlow(file, "manual");
+    // Reset input so same file can be imported again
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
+
+  // ── Phase 5-C2: Pending drop detection (drop-to-pet import) ──────
+
+  const processPendingDrop = useCallback(async () => {
+    const pending = getPendingDrop();
+    if (!pending) return;
+
+    clearPendingDrop();
+
+    try {
+      // Consume the staged PDF from Rust managed state
+      const payload = await invoke("consume_staged_pdf");
+      if (!payload) {
+        // No staged PDF — may have been consumed already
+        return;
+      }
+
+      const { file_name, data_base64 } = payload as {
+        file_name: string;
+        file_size: number;
+        data_base64: string;
+      };
+
+      if (!data_base64 || !file_name) return;
+
+      // Convert base64 to File
+      const byteChars = atob(data_base64);
+      const byteNumbers = new Array(byteChars.length);
+      for (let i = 0; i < byteChars.length; i++) {
+        byteNumbers[i] = byteChars.charCodeAt(i);
+      }
+      const byteArray = new Uint8Array(byteNumbers);
+      const blob = new Blob([byteArray], { type: "application/pdf" });
+      const file = new File([blob], file_name, { type: "application/pdf" });
+
+      await startImportFlow(file, "mini_pet_drop");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg) {
+        setImportError(`从桌面宠物导入失败: ${msg}`);
+      }
+      publishState("error", "import", { temporary: true });
+    }
+  }, [startImportFlow, publishState]);
+
+  useEffect(() => {
+    // Check on mount
+    processPendingDrop();
+
+    // Listen for cross-window pending drop notifications
+    const unsubscribe = subscribePendingDrop((snapshot) => {
+      if (snapshot) {
+        processPendingDrop();
+      }
+    });
+
+    return unsubscribe;
+  }, [processPendingDrop]);
 
   const handleDelete = async (id: string, title: string) => {
     // Simple confirmation in lieu of a modal
@@ -88,6 +264,52 @@ export function DocumentLibraryPage({ onSelectDocument, onBackToHome }: Props) {
           onChange={handleFileSelect}
         />
       </div>
+
+      {dropMessage && (
+        <div style={dropMessageBannerStyle}>
+          <span>{dropMessage}</span>
+        </div>
+      )}
+
+      {preflightActive && !dropMessage && (
+        <div style={dropMessageBannerStyle}>
+          <span>正在检查重复文档…</span>
+        </div>
+      )}
+
+      {duplicateDecision && (
+        <div style={duplicatePanelStyle}>
+          <div style={{ marginBottom: "0.5rem", fontWeight: 600, color: "#f0ad4e" }}>
+            检测到重复文档
+          </div>
+          <div style={{ color: "#c8d6e5", marginBottom: "0.25rem", fontSize: "0.85rem" }}>
+            文件 <strong>{duplicateDecision.file_name}</strong> 已经导入过。
+          </div>
+          <div style={{ color: "#6b7f95", marginBottom: "0.75rem", fontSize: "0.8rem" }}>
+            已存在: {duplicateDecision.existing_title}
+          </div>
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+            <button
+              onClick={() => handleDuplicateAction("open_existing")}
+              style={duplicateOpenButtonStyle}
+            >
+              打开已有文档
+            </button>
+            <button
+              onClick={() => handleDuplicateAction("force_import")}
+              style={duplicateForceButtonStyle}
+            >
+              仍然导入
+            </button>
+            <button
+              onClick={cancelDuplicate}
+              style={duplicateCancelButtonStyle}
+            >
+              取消
+            </button>
+          </div>
+        </div>
+      )}
 
       {importError && (
         <div style={errorBannerStyle}>
@@ -288,6 +510,55 @@ const importPromptButtonStyle: React.CSSProperties = {
   cursor: "pointer",
   fontSize: "0.95rem",
   fontWeight: 600,
+};
+
+const dropMessageBannerStyle: React.CSSProperties = {
+  background: "rgba(90,143,108,0.15)",
+  border: "1px solid rgba(90,143,108,0.3)",
+  borderRadius: 8,
+  padding: "0.75rem 1rem",
+  marginBottom: "1rem",
+  color: "#5a8f6c",
+  fontSize: "0.85rem",
+};
+
+const duplicatePanelStyle: React.CSSProperties = {
+  background: "rgba(240,173,78,0.1)",
+  border: "1px solid rgba(240,173,78,0.3)",
+  borderRadius: 8,
+  padding: "0.75rem 1rem",
+  marginBottom: "1rem",
+};
+
+const duplicateOpenButtonStyle: React.CSSProperties = {
+  background: "#5a8f6c",
+  border: "none",
+  color: "#fff",
+  borderRadius: 6,
+  padding: "0.35rem 0.75rem",
+  cursor: "pointer",
+  fontSize: "0.85rem",
+  fontWeight: 600,
+};
+
+const duplicateForceButtonStyle: React.CSSProperties = {
+  background: "rgba(240,173,78,0.25)",
+  border: "1px solid rgba(240,173,78,0.4)",
+  color: "#f0ad4e",
+  borderRadius: 6,
+  padding: "0.35rem 0.75rem",
+  cursor: "pointer",
+  fontSize: "0.85rem",
+};
+
+const duplicateCancelButtonStyle: React.CSSProperties = {
+  background: "rgba(255,255,255,0.05)",
+  border: "1px solid rgba(255,255,255,0.1)",
+  color: "#6b7f95",
+  borderRadius: 6,
+  padding: "0.35rem 0.75rem",
+  cursor: "pointer",
+  fontSize: "0.85rem",
 };
 
 const errorBannerStyle: React.CSSProperties = {

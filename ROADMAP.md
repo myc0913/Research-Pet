@@ -546,8 +546,72 @@ Phase 5-C1.0 delivered the first-run onboarding shell MVP:
 - `App.tsx` integration: onboarding gate before MainApp; mini pet window and tray behavior unchanged.
 - No backend changes; no provider/import/reading/evidence logic changes.
 
-**Phase 5-C1.1 (future):** Wire live provider status into Provider step; wire document library state into First PDF step.
-**Phase 5-C2 (future):** Drag PDF onto desktop pet to import.
+### Phase 5-C1.1.1 Status: Implemented (2026-05-13)
+
+Phase 5-C1.1.1 repaired preset accuracy and external link permissions:
+
+- DeepSeek base URL corrected: `https://api.deepseek.com` (removed incorrect /v1 suffix)
+- LongCat base URL corrected: `https://api.longcat.chat/openai` (matches project-known working config)
+- LongCat model corrected: `LongCat-Flash-Lite` (replaced guessed `longcat-chat`)
+- PROVIDERS map in ProviderSettingsPage corrected to match presets
+- Tauri capabilities/default.json created with `shell:allow-open` permission
+- `openExternalUrl.ts` utility using @tauri-apps/plugin-shell open() with browser dev fallback
+- ProviderSettingsPage API key help links now use button + openExternalUrl (replaces broken `<a>` tags)
+- Model discovery deferred with explanatory UI note
+
+### Phase 5-C1.1 Status: Implemented (2026-05-13)
+
+Phase 5-C1.1 delivered provider presets, live onboarding guidance, and reopen onboarding:
+
+- `providerPresets.ts`: ProviderPreset type + 4 presets (LongCat, DeepSeek, OpenAI, Custom) with displayName, description, apiKeyHelpUrl, defaultBaseUrl, recommendedModels, defaultModel.
+- `ProviderSettingsPage.tsx`: preset selector (fills base_url/model on selection), API key help links per preset, reopen onboarding button (resets onboarding_completed, reloads page).
+- `OnboardingPage.tsx` ProviderStep: live profile check via apiClient.listProfiles — shows configured/not-configured/error states with friendly guidance.
+- `OnboardingPage.tsx` FirstPdfStep: document count via apiClient.listDocuments — shows count/empty/error states with friendly guidance.
+- `onboardingState.ts`: resetOnboarding() removes only the onboarding key — preserves all other data (persona, provider config, documents, projects, reports).
+- No backend/provider/import/reading logic changes.
+
+**Phase 5-C2 Status: IMPLEMENTED (2026-05-13)**
+
+**Phase 5-C2.1 Status: IMPLEMENTED (2026-05-13)** — Duplicate preflight repair:
+- Manual testing revealed that neither drop-to-pet nor manual import performed duplicate detection. Backend `import_pdf()` never checks SHA256 against existing documents.
+- C2.1 added client-side SHA256 duplicate preflight (`computeFileSha256` via FileReader + Web Crypto API) shared by both manual and drop-to-pet paths.
+- `startImportFlow(file, source)` computes SHA256, filters existing documents by `file_size`, fetches details for candidates, compares `file_sha256`.
+- Duplicate decision UI: `open_existing` (navigate to existing), `force_import` (import anyway), `取消` (cancel).
+- No backend changes. No new backend endpoints. Preflight is frontend-only.
+
+Phase 5-C2 delivered drop-to-pet PDF import using Tauri onDragDropEvent + Rust staged PDF state + localStorage cross-window notification:
+
+- **Strategy**: Strategy B variant — minimal Rust command for file byte reading, localStorage flag for cross-window notification, existing apiClient.importAndParse for import.
+- **MiniPetView**: Tauri `getCurrentWindow().onDragDropEvent()` listener detects file drops; validates .pdf extension; calls `stage_dropped_pdf` Rust command to read file bytes into managed state; sets transient localStorage pending-drop flag; invokes `focus_main_window`; publishes `importing` pet task state; reports non-PDF drops as `warning`; handles multiple files by accepting first PDF only; drag-to-move and double-click preserved (different event types).
+- **DocumentLibraryPage**: On mount checks for pending-drop flag; calls `consume_staged_pdf` Rust command to retrieve staged file bytes; creates browser File from bytes; calls existing `apiClient.importAndParse(file)`; publishes `done`/`error` pet task state; clears pending-drop flag.
+- **Duplicate/preflight**: Fully preserved — import goes through `apiClient.importAndParse` → backend `/documents/import-and-parse` which includes the existing duplicate_strategy logic.
+- **Cross-window transport**: `petTaskState.ts` extended with `PendingDropSnapshot` type and `research_pet.pending_drop` localStorage key; `storage` event used for cross-window notification.
+- **No backend import rewrite**. No auto-reading. No non-PDF import. No batch import.
+- **File size guard**: PDF files > 100MB rejected with clear warning (MVP safety limit; Rust command returns error).
+
+Architecture decisions:
+- Staged PDF lives in Rust `StagedPdfState(Mutex<Option<StagedPdf>>)` — no file data in localStorage, no file paths persisted.
+- Cross-window notification via small localStorage flag (filename + timestamp only, no path, no data); cleared after import success/failure.
+- Pet window uses Tauri-level `onDragDropEvent` (not HTML5 DOM drag/drop) to avoid conflict with pointer event arbitration.
+
+### Phase 5-C1.1 Scope — IMPLEMENTED (2026-05-13)
+
+Goal: Improve first-run usability by adding provider presets, live onboarding guidance, and reopen-onboarding entry.
+
+Scope:
+1. **Provider presets**: Define frontend provider presets (LongCat, DeepSeek, OpenAI, Custom) with displayName, description, apiKeyHelpUrl, defaultBaseUrl, recommendedModels, defaultModel. Presets are convenience defaults; user can still manually edit base_url/model after selection.
+2. **Provider presets in ProviderSettingsPage**: Add preset selector that fills base_url/model fields on selection; API key help links using apiKeyHelpUrl; preserve existing save/test/delete flow; do not break custom provider setup.
+3. **Onboarding live provider guidance**: Provider step shows whether at least one provider profile is saved; links to provider settings; friendly fallback when no config detected.
+4. **Onboarding live document guidance**: First PDF step shows document count from existing API; guides to document library if empty; safe fallback on API failure.
+5. **Reopen onboarding**: Settings/ProviderSettingsPage exposes "重新查看新手引导" button that resets onboarding_completed; does not delete documents, provider config, persona, projects, reports, or data.
+
+Do not:
+- Store API keys in localStorage
+- Overwrite existing provider configuration silently
+- Implement drag PDF onto pet import (C2, next phase)
+- Change backend/provider execution logic
+- Change reading/evidence correctness rules
+- Add new backend API endpoints
 
 ### Phase 5-D: Internal MVP Packaging Smoke
 

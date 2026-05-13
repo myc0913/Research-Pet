@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { PersonaProvider, usePersona } from "../features/pet/PersonaContext";
 import { PersonaSelector } from "../features/pet/PersonaSelector";
 import { markOnboardingComplete } from "../features/onboarding/onboardingState";
+import { apiClient } from "../api/client";
 
 type Step = "welcome" | "persona" | "provider" | "first-pdf" | "trust" | "finish";
 
@@ -148,13 +149,71 @@ function PersonaStep() {
 }
 
 function ProviderStep() {
+  const [checking, setChecking] = useState(true);
+  const [configured, setConfigured] = useState(false);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function check() {
+      try {
+        const profiles = await apiClient.listProfiles();
+        if (!cancelled) {
+          setConfigured(profiles.length > 0);
+          setError(false);
+        }
+      } catch {
+        if (!cancelled) setError(true);
+      } finally {
+        if (!cancelled) setChecking(false);
+      }
+    }
+    check();
+    return () => { cancelled = true; };
+  }, []);
+
   return (
     <div>
       <h2 style={stepHeadingStyle}>配置 AI 服务</h2>
       <p style={paragraphStyle}>
         Research Pet 需要连接 AI 大模型来阅读和分析论文。支持 OpenAI、DeepSeek、LongCat 等兼容服务商。
       </p>
-      <p style={paragraphStyle}>
+
+      {/* Live status */}
+      <div style={{ ...statusBoxStyle, background: checking || error ? "rgba(240,173,78,0.08)" : configured ? "rgba(92,184,92,0.08)" : "rgba(240,173,78,0.08)", borderColor: checking || error ? "rgba(240,173,78,0.2)" : configured ? "rgba(92,184,92,0.2)" : "rgba(240,173,78,0.2)" }}>
+        {checking && (
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+            <span style={{ fontSize: "1rem" }}>◐</span>
+            <span style={{ color: "#f0ad4e", fontSize: "0.85rem" }}>正在检查 AI 服务配置...</span>
+          </div>
+        )}
+        {!checking && !error && configured && (
+          <div>
+            <span style={{ color: "#5cb85c", fontWeight: 600 }}>✓ 已检测到 AI 服务配置</span>
+            <p style={{ color: "#6b7f95", fontSize: "0.8rem", marginTop: "0.3rem", marginBottom: 0 }}>
+              你可以继续配置更多服务商，或进入主界面开始使用。
+            </p>
+          </div>
+        )}
+        {!checking && !error && !configured && (
+          <div>
+            <span style={{ color: "#f0ad4e", fontWeight: 600 }}>尚未检测到已保存的 AI Provider 配置</span>
+            <p style={{ color: "#6b7f95", fontSize: "0.8rem", marginTop: "0.3rem", marginBottom: 0 }}>
+              你需要在「AI 服务配置」中选择服务商、填写 API Key 并保存配置。进入主界面后，可以在首页进行设置。
+            </p>
+          </div>
+        )}
+        {!checking && error && (
+          <div>
+            <span style={{ color: "#6b7f95", fontWeight: 600 }}>无法检查 AI 服务配置</span>
+            <p style={{ color: "#6b7f95", fontSize: "0.8rem", marginTop: "0.3rem", marginBottom: 0 }}>
+              后端服务可能尚未启动。进入主界面后，系统会自动检测后端状态并引导你配置 AI 服务。
+            </p>
+          </div>
+        )}
+      </div>
+
+      <p style={{ ...paragraphStyle, marginTop: "1rem" }}>
         你需要在「AI 服务配置」页面中设置：
       </p>
       <ul style={{ color: "#a0b4c8", fontSize: "0.9rem", lineHeight: 1.8, marginBottom: "1.25rem" }}>
@@ -170,13 +229,71 @@ function ProviderStep() {
 }
 
 function FirstPdfStep() {
+  const [checking, setChecking] = useState(true);
+  const [docCount, setDocCount] = useState(0);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function check() {
+      try {
+        const data = await apiClient.listDocuments();
+        if (!cancelled) {
+          setDocCount(data.documents.length);
+          setError(false);
+        }
+      } catch {
+        if (!cancelled) setError(true);
+      } finally {
+        if (!cancelled) setChecking(false);
+      }
+    }
+    check();
+    return () => { cancelled = true; };
+  }, []);
+
   return (
     <div>
       <h2 style={stepHeadingStyle}>导入第一篇论文</h2>
       <p style={paragraphStyle}>
         Research Pet 支持导入 PDF 格式的论文文档。
       </p>
-      <p style={paragraphStyle}>
+
+      {/* Live status */}
+      <div style={{ ...statusBoxStyle, background: checking || error ? "rgba(240,173,78,0.08)" : docCount > 0 ? "rgba(92,184,92,0.08)" : "rgba(240,173,78,0.08)", borderColor: checking || error ? "rgba(240,173,78,0.2)" : docCount > 0 ? "rgba(92,184,92,0.2)" : "rgba(240,173,78,0.2)" }}>
+        {checking && (
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+            <span style={{ fontSize: "1rem" }}>◐</span>
+            <span style={{ color: "#f0ad4e", fontSize: "0.85rem" }}>正在检查文档库...</span>
+          </div>
+        )}
+        {!checking && !error && docCount > 0 && (
+          <div>
+            <span style={{ color: "#5cb85c", fontWeight: 600 }}>✓ 文档库已有 {docCount} 篇论文</span>
+            <p style={{ color: "#6b7f95", fontSize: "0.8rem", marginTop: "0.3rem", marginBottom: 0 }}>
+              你可以继续导入更多论文，或进入主界面开始阅读。
+            </p>
+          </div>
+        )}
+        {!checking && !error && docCount === 0 && (
+          <div>
+            <span style={{ color: "#f0ad4e", fontWeight: 600 }}>文档库还没有论文</span>
+            <p style={{ color: "#6b7f95", fontSize: "0.8rem", marginTop: "0.3rem", marginBottom: 0 }}>
+              进入主界面后，在文档库点击「导入 PDF」即可导入你的第一篇论文。
+            </p>
+          </div>
+        )}
+        {!checking && error && (
+          <div>
+            <span style={{ color: "#6b7f95", fontWeight: 600 }}>无法检查文档库状态</span>
+            <p style={{ color: "#6b7f95", fontSize: "0.8rem", marginTop: "0.3rem", marginBottom: 0 }}>
+              后端服务可能尚未启动。进入主界面后，系统会自动检测状态并引导你导入 PDF。
+            </p>
+          </div>
+        )}
+      </div>
+
+      <p style={{ ...paragraphStyle, marginTop: "1rem" }}>
         进入文档库后，点击「导入 PDF」按钮选择文件即可。导入后系统会自动解析文本内容。
       </p>
       <p style={paragraphStyle}>
@@ -296,6 +413,13 @@ const secondaryButtonStyle: React.CSSProperties = {
   padding: "0.5rem 1.2rem",
   cursor: "pointer",
   fontSize: "0.85rem",
+};
+
+const statusBoxStyle: React.CSSProperties = {
+  padding: "0.75rem 1rem",
+  borderRadius: 8,
+  border: "1px solid",
+  marginBottom: "0.75rem",
 };
 
 const skipButtonStyle: React.CSSProperties = {

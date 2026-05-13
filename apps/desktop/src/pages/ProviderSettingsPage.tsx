@@ -7,11 +7,14 @@ import {
   deleteSecureKey,
 } from "../api/secureKeyStore";
 import { PersonaSelector } from "../features/pet/PersonaSelector";
+import { listProviderPresets, getProviderPreset } from "../features/onboarding/providerPresets";
+import { resetOnboarding } from "../features/onboarding/onboardingState";
+import { openExternalUrl } from "../api/openExternalUrl";
 
 const PROVIDERS: Record<string, { label: string; defaultBaseUrl: string; defaultModel: string }> = {
   openai: { label: "OpenAI", defaultBaseUrl: "https://api.openai.com/v1", defaultModel: "gpt-4.1-mini" },
-  deepseek: { label: "DeepSeek", defaultBaseUrl: "https://api.deepseek.com/v1", defaultModel: "deepseek-chat" },
-  longcat: { label: "LongCat", defaultBaseUrl: "https://api.longcat.chat/v1", defaultModel: "longcat-chat" },
+  deepseek: { label: "DeepSeek", defaultBaseUrl: "https://api.deepseek.com", defaultModel: "deepseek-chat" },
+  longcat: { label: "LongCat", defaultBaseUrl: "https://api.longcat.chat/openai", defaultModel: "LongCat-Flash-Lite" },
   custom: { label: "自定义", defaultBaseUrl: "", defaultModel: "" },
 };
 
@@ -38,6 +41,10 @@ export function ProviderSettingsPage({ onBack }: Props) {
   const [testError, setTestError] = useState("");
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
+
+  // Preset state
+  const [selectedPresetId, setSelectedPresetId] = useState<string | null>(null);
+  const [linkOpenError, setLinkOpenError] = useState("");
 
   // Load profiles on mount
   useEffect(() => {
@@ -229,6 +236,23 @@ export function ProviderSettingsPage({ onBack }: Props) {
     }
   }
 
+  function handlePresetSelect(presetId: string) {
+    const preset = getProviderPreset(presetId);
+    if (!preset) return;
+    setSelectedPresetId(presetId);
+    if (!preset.isCustom) {
+      setProviderName(presetId); // used as profile-friendly provider key
+      setBaseUrl(preset.defaultBaseUrl);
+      setModel(preset.defaultModel);
+    } else {
+      setProviderName("custom");
+      setBaseUrl("");
+      setModel("");
+    }
+    setTestResult(null);
+    setTestError("");
+  }
+
   function handleProviderSwitch(name: string) {
     setProviderName(name);
     const defs = PROVIDERS[name];
@@ -236,6 +260,7 @@ export function ProviderSettingsPage({ onBack }: Props) {
     setBaseUrl(defs.defaultBaseUrl);
     setTestResult(null);
     setTestError("");
+    setSelectedPresetId(null);
   }
 
   const selectedProfile = profiles.find((p) => p.profile_id === selectedId);
@@ -295,6 +320,33 @@ export function ProviderSettingsPage({ onBack }: Props) {
           style={inputStyle}
         />
 
+        {/* Provider preset picker */}
+        <FieldLabel>快速选择服务商（推荐）</FieldLabel>
+        <div style={{ display: "flex", gap: "0.5rem", marginBottom: "0.75rem", flexWrap: "wrap" }}>
+          {listProviderPresets().map((preset) => {
+            const isSelected = selectedPresetId === preset.id;
+            return (
+              <button
+                key={preset.id}
+                onClick={() => handlePresetSelect(preset.id)}
+                title={preset.description}
+                style={{
+                  ...chipStyle,
+                  background: isSelected ? "rgba(90,143,108,0.25)" : "rgba(255,255,255,0.06)",
+                  borderColor: isSelected ? "#5a8f6c" : "rgba(255,255,255,0.1)",
+                  color: isSelected ? "#5cb85c" : "#a0b4c8",
+                  flexDirection: "column",
+                  alignItems: "flex-start",
+                  gap: "0.15rem",
+                }}
+              >
+                <span style={{ fontWeight: 600, fontSize: "0.85rem" }}>{preset.displayName}</span>
+                <span style={{ fontSize: "0.65rem", opacity: 0.7 }}>{preset.defaultModel || "手动配置"}</span>
+              </button>
+            );
+          })}
+        </div>
+
         {/* Provider selector */}
         <FieldLabel>服务商</FieldLabel>
         <div style={{ display: "flex", gap: "0.35rem", marginBottom: "0.5rem", flexWrap: "wrap" }}>
@@ -333,9 +385,38 @@ export function ProviderSettingsPage({ onBack }: Props) {
           placeholder={PROVIDERS[providerName].defaultModel || "gpt-4.1-mini"}
           style={inputStyle}
         />
+        <div style={{ color: "#4a5f75", fontSize: "0.7rem", marginTop: "0.15rem", marginBottom: "0.25rem" }}>
+          模型列表自动获取将在后续 provider helper 中实现。目前请手动填写模型名称或使用预设推荐的模型。
+        </div>
 
         {/* API Key */}
-        <FieldLabel>API Key</FieldLabel>
+        <FieldLabel>
+          API Key
+          {selectedPresetId && getProviderPreset(selectedPresetId)?.apiKeyHelpUrl && (
+            <button
+              onClick={async () => {
+                setLinkOpenError("");
+                const url = getProviderPreset(selectedPresetId)!.apiKeyHelpUrl;
+                const result = await openExternalUrl(url);
+                if (!result.success) {
+                  setLinkOpenError(result.error ?? "无法打开链接");
+                }
+              }}
+              style={{
+                background: "none",
+                border: "none",
+                color: "#5bc0de",
+                fontSize: "0.75rem",
+                marginLeft: "0.5rem",
+                cursor: "pointer",
+                textDecoration: "underline",
+                padding: 0,
+              }}
+            >
+              获取 API Key →
+            </button>
+          )}
+        </FieldLabel>
         <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
           <input
             type="password"
@@ -360,6 +441,11 @@ export function ProviderSettingsPage({ onBack }: Props) {
         <div style={{ color: keySaved ? "#5cb85c" : "#6b7f95", fontSize: "0.7rem", marginTop: "0.3rem" }}>
           {keySaved ? "✓ API Key 已安全保存" : "API Key 未保存 — 请输入并点击「保存密钥」"}
         </div>
+        {linkOpenError && (
+          <div style={{ color: "#d9534f", fontSize: "0.7rem", marginTop: "0.25rem" }}>
+            {linkOpenError}
+          </div>
+        )}
 
         {/* Action buttons */}
         <div style={{ display: "flex", gap: "0.5rem", marginTop: "1rem", flexWrap: "wrap" }}>
@@ -433,6 +519,39 @@ export function ProviderSettingsPage({ onBack }: Props) {
         marginBottom: "1rem",
       }}>
         <PersonaSelector />
+      </div>
+
+      {/* Reopen onboarding */}
+      <div style={{
+        background: "rgba(255,255,255,0.05)",
+        borderRadius: 12,
+        padding: "1.25rem",
+        marginBottom: "1rem",
+      }}>
+        <h3 style={{ color: "#a0b4c8", fontSize: "1rem", fontWeight: 600, marginBottom: "0.5rem" }}>
+          新手引导
+        </h3>
+        <p style={{ color: "#6b7f95", fontSize: "0.8rem", marginBottom: "0.75rem", lineHeight: 1.5 }}>
+          重新查看新手引导，回顾 Research Pet 的功能介绍。这只会重新显示引导流程，不会删除你的论文、配置或数据。
+        </p>
+        <button
+          onClick={() => {
+            resetOnboarding();
+            setStatusMsg("新手引导已重置，下次启动或刷新后将重新显示。");
+            setTimeout(() => { window.location.reload(); }, 800);
+          }}
+          style={{
+            background: "rgba(255,255,255,0.08)",
+            border: "1px solid rgba(255,255,255,0.1)",
+            color: "#5bc0de",
+            borderRadius: 8,
+            padding: "0.4rem 1rem",
+            cursor: "pointer",
+            fontSize: "0.85rem",
+          }}
+        >
+          重新查看新手引导
+        </button>
       </div>
 
       {/* Help text */}

@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for Research Pet windows — external URL opening, core features",
+  "windows": ["main", "pet"],
+  "permissions": [
+    "core:default",
+    "shell:allow-open"
+  ]
+}

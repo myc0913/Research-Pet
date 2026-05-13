@@ -73,6 +73,7 @@ pub fn run() {
 
     let app = tauri::Builder::default()
         .manage(sidecar::BackendSidecarState::default())
+        .manage(commands::StagedPdfState(std::sync::Mutex::new(None)))
         .plugin(tauri_plugin_shell::init())
         .setup(|app| {
             setup_tray(app)?;
@@ -119,6 +120,9 @@ pub fn run() {
             commands::start_drag_pet_window,
             commands::hide_pet_window,
             commands::exit_app,
+            commands::stage_dropped_pdf,
+            commands::consume_staged_pdf,
+            commands::check_staged_pdf,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
