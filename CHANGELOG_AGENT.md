@@ -82,6 +82,93 @@ Research Pet now uses a two-surface product model with four interaction layers:
 
 ---
 
+## 2026-05-13 — Phase 5-B2 / Mini Pet Task State Transport MVP (IMPLEMENTED)
+
+### Goal
+Create the smallest reliable frontend task-state transport layer so the mini floating pet can reflect app task states (importing, parsing, reading, thinking, recommending, done, warning, error). No backend task-system rewrite, no Tauri window redesign.
+
+### Files Changed
+- `apps/desktop/src/features/pet/petTaskState.ts`: NEW — core store. localStorage-based cross-window transport; TTL policy (done: 3s, error/warning: 5s, persistent states until replaced); monotonic `updatedAt` counter; `getPetTaskState()` / `setPetTaskState()` / `resetPetTaskState()` / `subscribePetTaskState()`; cross-window `storage` event listener; same-window `CustomEvent` (`research_pet:pet_task_state`); safe fallback for corrupt/invalid stored data; listener errors swallowed.
+- `apps/desktop/src/features/pet/usePetTaskState.ts`: NEW — React hook. Returns `state`, `snapshot`, `publishState(state, source, opts?)`, `resetState()`. Subscribes to store on mount, unsubscribes on unmount. Fires same-window custom event on publish.
+- `apps/desktop/src/features/pet/MiniPetView.tsx`: edit — imports `usePetTaskState`. `MiniPetInner` now consumes `liveState` from transport; live state takes precedence over prop (prop is fallback for tests). All visual state/resolver/drag/double-click logic unchanged.
+- `apps/desktop/src/pages/DocumentDetailPage.tsx`: edit — imports `usePetTaskState`; `handleSummarize` publishes `reading` → `done`/`error` (temporary).
+- `apps/desktop/src/pages/DocumentLibraryPage.tsx`: edit — imports `usePetTaskState`; `handleFileSelect` publishes `importing` → `done`/`error` (temporary).
+- `apps/desktop/src/components/ReadingReport.tsx`: edit — imports `usePetTaskState`; `handleGenerate` publishes `reading` → `done`/`error` (temporary).
+- `apps/desktop/src/components/AskThisPaperChat.tsx`: edit — imports `usePetTaskState`; `handleAsk` publishes `thinking` → `done`/`warning`/`error` (temporary).
+- `apps/desktop/src/components/ArchiveSuggestion.tsx`: edit — imports `usePetTaskState`; useEffect `load` publishes `recommending` → `done`/`error` (temporary).
+- `apps/desktop/src/features/pet/petTaskState.test.ts`: NEW — 17 tests: defaults to idle, corrupt data → idle, invalid state → idle, set/get, subscriber notification, unsubscribe, monotonic updatedAt, reset to idle, expired done → idle, non-expired done survives, expired error → idle, TTL constants, same-window custom event, cross-window storage event, wrong key ignored, all 11 states settable, listener errors swallowed.
+- `apps/desktop/src/features/pet/MiniPetView.test.tsx`: edit — added 6 live-state tests: defaults to idle from transport, reading state via localStorage, thinking state via localStorage, error state via localStorage, no buttons/text/diagnostics with live state, drag works with live reading state.
+- `PROJECT_MAP.md`, `CHANGELOG_AGENT.md`: updated with Phase 5-B2 implementation results.
+
+### Task State Transport Added
+
+```
+Main window actions (import/read/ask/archive)
+  → usePetTaskState().publishState(state, source, { temporary })
+  → petTaskState.setPetTaskState() → localStorage.setItem()
+  → (cross-window) storage event in pet window
+  → petTaskState storage listener → notify subscribers
+  → usePetTaskState subscription → setSnapshot()
+  → MiniPetInner re-renders with liveState
+  → resolveMiniPetVisualState(liveState, skin) → badge + effect
+```
+
+TTL policy:
+- `done`: expires after 3s → reverts to idle
+- `error`/`warning`: expires after 5s → reverts to idle
+- `reading`/`thinking`/`importing`/`recommending`/`parsing`: persistent until replaced by done/error/idle
+- Expired states cleaned on next `getPetTaskState()` call
+
+### Task Sources Wired
+
+| Source | Trigger | State | Temporary? |
+|---|---|---|---|
+| DocumentLibraryPage | File import starts | `importing` | No (until done/error) |
+| DocumentDetailPage | Quick summarize starts | `reading` | No (until done/error) |
+| ReadingReport | Deep read generation starts | `reading` | No (until done/error) |
+| AskThisPaperChat | Ask question starts | `thinking` | No (until done/warning/error) |
+| ArchiveSuggestion | Suggestion load starts | `recommending` | No (until done/error) |
+| All sources | Success | `done` | Yes (3s TTL) |
+| All sources | Failure | `error` | Yes (5s TTL) |
+| AskThisPaperChat | Insufficient evidence | `warning` | Yes (5s TTL) |
+
+### Tests / Checks
+- `npx vitest --run`: 167/167 passed (9 test files) — 17 petTaskState + 6 MiniPetView live-state + 144 existing.
+- `npx tsc --noEmit`: clean.
+- `npx vite build`: successful (55 modules, 1.02s).
+- `git diff --check`: clean.
+- `git status`: 16 modified + 5 new files, all in allowed scope.
+
+### Acceptance Gate Status
+- [x] Mini pet defaults to idle.
+- [x] Starting reading changes mini pet to reading state (via transport store).
+- [x] Ask This Paper changes mini pet to thinking state (via transport store).
+- [x] Archive recommendation changes mini pet to recommending state (via transport store).
+- [x] Import changes mini pet to importing state (via transport store).
+- [x] Done/error states are temporary and return to idle after TTL.
+- [x] MiniPetView uses existing skin-agnostic visual contract.
+- [x] Mini pet remains clean mascot-only.
+- [x] No persistent text, buttons, large checkmark, or panel UI.
+- [x] Drag/double-click/tray behavior unchanged.
+- [x] No Tauri source changes.
+- [x] No backend/API/research/evidence/provider/retrieval changes.
+- [x] Frontend tests pass (167/167).
+- [x] TypeScript passes.
+- [x] Vite build passes.
+- [x] git diff --check passes.
+- [x] Docs updated.
+
+### Remaining Risks
+- Cross-window transport verified via unit test (storage event dispatch); real dual-window Tauri smoke required.
+- Done/error states revert quickly (3-5s); duration may need tuning for visibility.
+- Main-window state publishing requires the main window page component to be mounted (publishing is local to that page). If user navigates away during an operation, the pet state may not get updated.
+- Visual assets still placeholder-level (emoji/CSS characters only).
+
+### Next Recommended Step
+**Phase 5-C1 — First-run Onboarding Flow**, or **Phase 5-B3 — Task-state QA and edge-case hardening**.
+
+---
+
 ## 2026-05-13 — Phase 5-B1.1 / CSS-only Mini Pet Effect Polish (COMPLETED)
 
 ### Goal

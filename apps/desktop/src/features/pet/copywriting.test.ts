@@ -145,7 +145,20 @@ describe("getPersonaSkin", () => {
     const skin = getPersonaSkin();
     expect(skin.id).toBe("gugu-emoji");
     expect(skin.assetStyle).toBe("emoji");
-    expect(skin.stateAssetMap.idle).toBe("🐧");
+    expect(skin.fallbackMode).toBe("badge-overlay");
+    expect(skin.stateAssetMap?.idle).toBe("🐧");
+  });
+
+  it("gugu skin has all PetTaskState keys in stateAssetMap", () => {
+    setActivePersona("gugu-default");
+    const skin = getPersonaSkin();
+    const states = [
+      "idle", "loading", "importing", "parsing", "reading",
+      "thinking", "recommending", "done", "warning", "error", "resting",
+    ] as const;
+    for (const s of states) {
+      expect(skin.stateAssetMap?.[s]).toBe("🐧");
+    }
   });
 
   it("returns css placeholder skin for professional persona", () => {
@@ -153,6 +166,17 @@ describe("getPersonaSkin", () => {
     const skin = getPersonaSkin();
     expect(skin.id).toBe("pro-minimal");
     expect(skin.assetStyle).toBe("css_placeholder");
+    expect(skin.fallbackMode).toBe("effect-only");
+  });
+
+  it("pro-minimal skin has state-specific glyphs", () => {
+    setActivePersona("professional-minimal");
+    const skin = getPersonaSkin();
+    expect(skin.stateAssetMap?.idle).toBe("●");
+    expect(skin.stateAssetMap?.reading).toBe("◐");
+    expect(skin.stateAssetMap?.done).toBe("○");
+    expect(skin.stateAssetMap?.error).toBe("✕");
+    expect(skin.stateAssetMap?.warning).toBe("△");
   });
 
   it("falls back to emoji skin for unknown persona", () => {

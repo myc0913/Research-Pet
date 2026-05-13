@@ -1,4 +1,20 @@
 import { getPersonaCopywritingPack, getPersonaSkin } from "../features/pet/copywriting";
+import { resolveMiniPetVisualState } from "../features/pet/petStateVisual";
+import type { PetTaskState } from "../features/pet/personaTypes";
+
+/** Map legacy PetMood to PetTaskState. */
+function moodToTaskState(mood: "idle" | "loading" | "happy" | "error"): PetTaskState {
+  switch (mood) {
+    case "happy":
+      return "done";
+    case "loading":
+      return "loading";
+    case "error":
+      return "error";
+    default:
+      return "idle";
+  }
+}
 
 interface PetPlaceholderProps {
   state: "idle" | "loading" | "happy" | "error";
@@ -17,7 +33,8 @@ export function PetPlaceholder({ state, size = 160, message }: PetPlaceholderPro
     error: copy.errorMessage,
   };
 
-  const emojiMap = skin.stateAssetMap;
+  const taskState = moodToTaskState(state);
+  const visualState = resolveMiniPetVisualState(taskState, skin);
 
   return (
     <div style={{ textAlign: "center", padding: "2rem" }}>
@@ -30,7 +47,7 @@ export function PetPlaceholder({ state, size = 160, message }: PetPlaceholderPro
           animation: state === "loading" ? "bounce 1s infinite" : undefined,
         }}
       >
-        {emojiMap[state] ?? "🐧"}
+        {visualState.glyph}
       </div>
       <p style={{ marginTop: "1rem", fontSize: "1.1rem", color: "#a0b4c8" }}>
         {message ?? labelMap[state] ?? copy.idleMessage}

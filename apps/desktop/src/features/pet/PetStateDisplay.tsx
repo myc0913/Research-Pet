@@ -1,20 +1,11 @@
 import { usePersona } from "./PersonaContext";
 import type { CopyKey } from "./copywriting";
+import type { PetTaskState } from "./personaTypes";
 
-export type TaskState =
-  | "idle"
-  | "loading"
-  | "importing"
-  | "parsing"
-  | "reading"
-  | "thinking"
-  | "recommending"
-  | "done"
-  | "warning"
-  | "error"
-  | "resting";
+/** Re-exported for backward compatibility; prefer `PetTaskState` from personaTypes. */
+export type TaskState = PetTaskState;
 
-const stateToCopyKey: Record<TaskState, CopyKey> = {
+const stateToCopyKey: Record<PetTaskState, CopyKey> = {
   idle: "idleMessage",
   loading: "loadingMessage",
   importing: "importingMessage",
@@ -29,7 +20,7 @@ const stateToCopyKey: Record<TaskState, CopyKey> = {
 };
 
 interface Props {
-  state: TaskState;
+  state: PetTaskState;
   /** If true, prefix the message with assistant name (e.g. "咕咕: ..."). Default false. */
   showName?: boolean;
 }

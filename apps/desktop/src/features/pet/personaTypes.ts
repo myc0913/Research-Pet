@@ -38,11 +38,82 @@ export interface PetCopywritingPack {
   restingMessage: string;
 }
 
+// ── Phase 5-B1: Skin-Agnostic Pet Task State ──────────────────────────
+
+/** Semantic task state independent from any specific pet image or mascot.
+ *  These 11 states form the stable contract across all personas/skins. */
+export type PetTaskState =
+  | "idle"
+  | "loading"
+  | "importing"
+  | "parsing"
+  | "reading"
+  | "thinking"
+  | "recommending"
+  | "done"
+  | "warning"
+  | "error"
+  | "resting";
+
+// ── Phase 5-B1: Mini Pet State Visual Contract ────────────────────────
+
+export type FallbackBadge =
+  | "none"
+  | "file"
+  | "search"
+  | "book"
+  | "question"
+  | "folder"
+  | "sparkle"
+  | "warning"
+  | "error"
+  | "sleep";
+
+export type FallbackEffect =
+  | "none"
+  | "pulse"
+  | "float"
+  | "blink"
+  | "shake-soft"
+  | "glow"
+  | "dim";
+
+export type DurationPolicy = "persistent" | "temporary";
+
+/** Resolved visual state for the mini pet window.
+ *  Produced by the resolver, consumed by MiniPetView. */
+export interface MiniPetVisualState {
+  state: PetTaskState;
+  /** The main pet glyph/emoji to render. */
+  glyph: string;
+  /** Small accent icon shown near the pet body (e.g. book, sparkle). */
+  fallbackBadge: FallbackBadge;
+  /** CSS effect class to apply (e.g. pulse, float, glow). */
+  fallbackEffect: FallbackEffect;
+  /** For future multi-state ordering; currently always 0. */
+  priority: number;
+  /** Whether this visual state is persistent or transient. */
+  durationPolicy: DurationPolicy;
+  /** Accessible label for screen readers. */
+  ariaLabel: string;
+  /** Stable test identifier. */
+  testId?: string;
+}
+
+// ── Phase 5-B1: Updated PetSkin ───────────────────────────────────────
+
 export interface PetSkin {
   id: string;
   displayName: string;
   assetStyle: "emoji" | "svg_placeholder" | "css_placeholder";
-  /** Per-state emoji or placeholder label.
-   *  Keys: idle, loading, happy, error (matching existing PetMood). */
-  stateAssetMap: Record<string, string>;
+  /** Per-state glyph mapping using PetTaskState keys.
+   *  Skins may omit states; the resolver falls back to idle glyph then hardcoded default.
+   *  Old PetMood keys ("idle", "loading", "error") are coincidentally valid PetTaskState values,
+   *  but "happy" is not — skins should map "done" directly instead. */
+  stateAssetMap?: Partial<Record<PetTaskState, string>>;
+  /** Controls how fallback accents are composed when stateAssetMap lacks a state entry.
+   *  - "badge-overlay": show badge + effect (default for gugu)
+   *  - "effect-only": show effect only, no badge (restrained, for professional/minimal)
+   *  - "base-only": glyph only, no badge or effect */
+  fallbackMode: "badge-overlay" | "effect-only" | "base-only";
 }

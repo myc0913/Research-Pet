@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { PersonaProvider, usePersona } from "./PersonaContext";
 import type { PetTaskState, FallbackBadge } from "./personaTypes";
 import { resolveMiniPetVisualState } from "./petStateVisual";
+import { usePetTaskState } from "./usePetTaskState";
 
 type PetCommand = "focus_main_window" | "start_drag_pet_window";
 
@@ -130,8 +131,13 @@ interface MiniPetInnerProps {
   state: PetTaskState;
 }
 
-function MiniPetInner({ state: taskState }: MiniPetInnerProps) {
+function MiniPetInner({ state: propState }: MiniPetInnerProps) {
   const { persona, skin } = usePersona();
+  const { state: liveState } = usePetTaskState();
+
+  // Live transport state takes precedence; prop acts as fallback (tests).
+  const taskState: PetTaskState = liveState !== "idle" ? liveState : propState;
+
   const visualState = resolveMiniPetVisualState(taskState, skin);
 
   const activePointerRef = useRef<ActivePointer | null>(null);

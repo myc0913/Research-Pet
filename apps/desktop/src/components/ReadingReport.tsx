@@ -9,6 +9,7 @@ import {
 } from "../api/client";
 import { getSecureKeyValue } from "../api/secureKeyStore";
 import { getPersonaCopywritingPack } from "../features/pet/copywriting";
+import { usePetTaskState } from "../features/pet/usePetTaskState";
 
 interface Props {
   documentId: string;
@@ -30,6 +31,7 @@ type ReportUIStatus =
 
 export function ReadingReport({ documentId, defaultProfile, hasKey, onGoToSettings, onReportLoaded }: Props) {
   const copy = getPersonaCopywritingPack();
+  const { publishState } = usePetTaskState();
   const [report, setReport] = useState<ResearchReadingReport | null>(null);
   const [uiStatus, setUiStatus] = useState<ReportUIStatus>("loading-existing");
   const [errorMessage, setErrorMessage] = useState("");
@@ -74,12 +76,14 @@ export function ReadingReport({ documentId, defaultProfile, hasKey, onGoToSettin
 
     setUiStatus("generating");
     setErrorMessage("");
+    publishState("reading", "deep_read", { documentId });
 
     try {
       const key = await getSecureKeyValue(defaultProfile.profile_id);
       if (!key) {
         setUiStatus("provider-missing");
         setErrorMessage("未找到 API Key，请在 AI 服务配置中保存 API Key。");
+        publishState("error", "deep_read", { documentId, temporary: true });
         return;
       }
 
@@ -95,10 +99,12 @@ export function ReadingReport({ documentId, defaultProfile, hasKey, onGoToSettin
         const s = result.report.status;
         setUiStatus(s === "ready" ? "ready" : s === "partial" ? "partial" : s === "failed" ? "failed" : "ready");
         onReportLoaded?.();
+        publishState("done", "deep_read", { documentId, temporary: true });
       } else {
         setUiStatus("failed");
         const diag = result.diagnostics as Record<string, string> | null;
         setErrorMessage(diag?.message || "报告生成失败");
+        publishState("error", "deep_read", { documentId, temporary: true });
       }
 
       if (result.diagnostics && Object.keys(result.diagnostics).length > 0) {
@@ -108,6 +114,7 @@ export function ReadingReport({ documentId, defaultProfile, hasKey, onGoToSettin
       const msg = err instanceof Error ? err.message : "阅读报告生成失败";
       setUiStatus("error");
       setErrorMessage(msg);
+      publishState("error", "deep_read", { documentId, temporary: true });
     }
   };
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { apiClient, type DocumentListItem } from "../api/client";
 import { PetPanel } from "../features/pet/PetPanel";
+import { usePetTaskState } from "../features/pet/usePetTaskState";
 
 interface Props {
   onSelectDocument: (id: string) => void;
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export function DocumentLibraryPage({ onSelectDocument, onBackToHome }: Props) {
+  const { publishState } = usePetTaskState();
   const [documents, setDocuments] = useState<DocumentListItem[]>([]);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [errorMessage, setErrorMessage] = useState("");
@@ -37,11 +39,14 @@ export function DocumentLibraryPage({ onSelectDocument, onBackToHome }: Props) {
 
     setImporting(true);
     setImportError("");
+    publishState("importing", "import");
     try {
       await apiClient.importAndParse(file);
       await loadDocuments();
+      publishState("done", "import", { temporary: true });
     } catch (err) {
       setImportError(err instanceof Error ? err.message : "导入失败");
+      publishState("error", "import", { temporary: true });
     } finally {
       setImporting(false);
       // Reset input so same file can be imported again

@@ -6,6 +6,7 @@ import { AskThisPaperChat } from "../components/AskThisPaperChat";
 import { ArchiveSuggestion } from "../components/ArchiveSuggestion";
 import { getPersonaCopywritingPack } from "../features/pet/copywriting";
 import { PetPanel } from "../features/pet/PetPanel";
+import { usePetTaskState } from "../features/pet/usePetTaskState";
 
 type DetailBackTo =
   | { kind: "library" }
@@ -20,6 +21,7 @@ interface Props {
 
 export function DocumentDetailPage({ documentId, backTo, onBack, onGoToSettings }: Props) {
   const copy = getPersonaCopywritingPack();
+  const { publishState } = usePetTaskState();
   const [doc, setDoc] = useState<DocumentDetailResponse | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [errorMessage, setErrorMessage] = useState("");
@@ -144,12 +146,14 @@ export function DocumentDetailPage({ documentId, backTo, onBack, onGoToSettings 
     setSummaryError("");
     setSummary(null);
     setSummaryDiag(null);
+    publishState("reading", "quick_read", { documentId });
 
     try {
       const key = await getSecureKeyValue(defaultProfile.profile_id);
       if (!key) {
         setSummaryError("未找到 API Key，请在 AI 服务配置中保存 API Key。");
         setSummarizing(false);
+        publishState("error", "quick_read", { documentId, temporary: true });
         return;
       }
 
@@ -162,8 +166,10 @@ export function DocumentDetailPage({ documentId, backTo, onBack, onGoToSettings 
       setSummary(result.summary);
       setSummaryDiag(result.diagnostics);
       setSuggestionRefreshKey(k => k + 1);
+      publishState("done", "quick_read", { documentId, temporary: true });
     } catch (err) {
       setSummaryError(err instanceof Error ? err.message : "总结生成失败");
+      publishState("error", "quick_read", { documentId, temporary: true });
     } finally {
       setSummarizing(false);
     }

@@ -1,7 +1,7 @@
 import { type ReactNode } from "react";
 import { usePersona } from "./PersonaContext";
 import { PetStateDisplay, type TaskState } from "./PetStateDisplay";
-import { getPersonaSkin } from "./copywriting";
+import { resolveMiniPetVisualState } from "./petStateVisual";
 
 /** Map semantic TaskState to PetPlaceholder visual mood. */
 function stateToMood(state: TaskState): "idle" | "loading" | "happy" | "error" {
@@ -38,10 +38,10 @@ interface Props {
 }
 
 export function PetPanel({ state, compact, title, children }: Props) {
-  const { persona, copywritingPack } = usePersona();
-  const skin = getPersonaSkin();
+  const { persona, copywritingPack, skin } = usePersona();
 
-  const emoji = skin.stateAssetMap[stateToMood(state)] ?? "🐧";
+  const visualState = resolveMiniPetVisualState(state, skin);
+  const emoji = visualState.glyph;
   const petSize = compact ? 80 : 140;
   const containerPadding = compact ? "0.75rem" : "1.5rem 1rem 1rem";
 

@@ -247,6 +247,7 @@ The `MiniPetView` component rendered in the mini pet floating window:
 - Must not be visible in browser dev mode (guarded by `?window=pet` URL detection).
 - Double-click must invoke `focus_main_window` Tauri command to show/focus the main window, and drag movement must not open main accidentally.
 - Future PDF drop-to-pet import is reserved but not implemented in Phase 5-A3.3.
+- State visuals: `MiniPetView` consumes resolved `MiniPetVisualState` via `resolveMiniPetVisualState()`. It may render small fallback accent badges and CSS-only effects around the pet body per state. All state visual logic lives in the resolver, not in `MiniPetView`.
 
 ### 4.4 `api/`
 
@@ -467,6 +468,27 @@ Frontend pet state display → reads task state from backend response
                            → never exposes raw provider diagnostics
                            → failure states always include next-action buttons
 ```
+
+### Mini Pet State Visual Contract (Phase 5-B1)
+
+The mini desktop pet uses a skin-agnostic state visual protocol to keep state semantics stable across persona/skin changes:
+
+```text
+PetTaskState (11 semantic states: idle through resting)
+  → resolveMiniPetVisualState(state, skin)
+  → MiniPetVisualState { glyph, fallbackBadge, fallbackEffect, ... }
+  → rendered by MiniPetView
+```
+
+Key rules:
+- `PetTaskState` is independent from any specific pet image or mascot.
+- `PetSkin.stateAssetMap` may optionally provide per-state glyphs (`Partial<Record<PetTaskState, string>>`).
+- If a skin lacks a state-specific asset, the resolver uses fallback badges and effects.
+- `PetSkin.fallbackMode` controls accent composition: `"badge-overlay"` (show badge + effect), `"effect-only"` (effect only, no badge), `"base-only"` (base glyph only, no accent).
+- `MiniPetView` consumes resolved `MiniPetVisualState` — it must not hardcode gugu-specific state rendering.
+- Future custom persona/skin packs are not required to provide all state assets.
+- State visuals must not affect reading/evidence/provider/retrieval logic.
+- No Live2D/Rive/Lottie animation runtime; CSS-only effects.
 
 ### Persona Config Persistence
 

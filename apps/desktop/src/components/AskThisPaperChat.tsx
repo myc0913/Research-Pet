@@ -8,6 +8,7 @@ import {
 } from "../api/client";
 import { getSecureKeyValue } from "../api/secureKeyStore";
 import { getPersonaCopywritingPack } from "../features/pet/copywriting";
+import { usePetTaskState } from "../features/pet/usePetTaskState";
 
 interface Props {
   documentId: string;
@@ -30,6 +31,7 @@ export function AskThisPaperChat({
   onGoToSettings,
 }: Props) {
   const copy = getPersonaCopywritingPack();
+  const { publishState } = usePetTaskState();
   const [question, setQuestion] = useState("");
   const [state, setState] = useState<ChatState>({ kind: "idle" });
 
@@ -39,6 +41,7 @@ export function AskThisPaperChat({
     if (!defaultProfile || !question.trim()) return;
 
     setState({ kind: "loading" });
+    publishState("thinking", "ask_paper", { documentId });
 
     try {
       const key = await getSecureKeyValue(defaultProfile.profile_id);
@@ -47,6 +50,7 @@ export function AskThisPaperChat({
           kind: "error",
           message: "未找到 API Key，请在 AI 服务配置中保存 API Key。",
         });
+        publishState("error", "ask_paper", { documentId, temporary: true });
         return;
       }
 
@@ -62,19 +66,23 @@ export function AskThisPaperChat({
 
       if (resp.answer_status === "answered") {
         setState({ kind: "answer", response: resp });
+        publishState("done", "ask_paper", { documentId, temporary: true });
       } else if (resp.answer_status === "insufficient_evidence") {
         setState({ kind: "insufficient", response: resp });
+        publishState("warning", "ask_paper", { documentId, temporary: true });
       } else {
         setState({
           kind: "error",
           message: resp.user_message || "回答生成失败。",
         });
+        publishState("error", "ask_paper", { documentId, temporary: true });
       }
     } catch (err) {
       setState({
         kind: "error",
         message: err instanceof Error ? err.message : "请求失败",
       });
+      publishState("error", "ask_paper", { documentId, temporary: true });
     }
   };
 

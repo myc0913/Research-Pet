@@ -74,11 +74,19 @@ const GUGU_EMOJI_SKIN: PetSkin = {
   id: "gugu-emoji",
   displayName: "咕咕默认",
   assetStyle: "emoji",
+  fallbackMode: "badge-overlay",
   stateAssetMap: {
     idle: "🐧",
     loading: "🐧",
-    happy: "🐧",
+    importing: "🐧",
+    parsing: "🐧",
+    reading: "🐧",
+    thinking: "🐧",
+    recommending: "🐧",
+    done: "🐧",
+    warning: "🐧",
     error: "🐧",
+    resting: "🐧",
   },
 };
 
@@ -86,11 +94,19 @@ const PRO_MINIMAL_SKIN: PetSkin = {
   id: "pro-minimal",
   displayName: "极简",
   assetStyle: "css_placeholder",
+  fallbackMode: "effect-only",
   stateAssetMap: {
     idle: "●",
     loading: "◐",
-    happy: "○",
+    importing: "◐",
+    parsing: "◐",
+    reading: "◐",
+    thinking: "◐",
+    recommending: "◐",
+    done: "○",
+    warning: "△",
     error: "✕",
+    resting: "○",
   },
 };
 

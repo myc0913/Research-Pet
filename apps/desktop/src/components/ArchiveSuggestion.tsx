@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiClient, type ArchiveSuggestionItem, type ArchiveSuggestionResponse } from "../api/client";
 import { getPersonaCopywritingPack } from "../features/pet/copywriting";
+import { usePetTaskState } from "../features/pet/usePetTaskState";
 
 interface Props {
   documentId: string;
@@ -10,6 +11,7 @@ interface Props {
 
 export function ArchiveSuggestion({ documentId, refreshKey, onProjectAdded }: Props) {
   const copy = getPersonaCopywritingPack();
+  const { publishState } = usePetTaskState();
   const [data, setData] = useState<ArchiveSuggestionResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -23,15 +25,20 @@ export function ArchiveSuggestion({ documentId, refreshKey, onProjectAdded }: Pr
     async function load() {
       setLoading(true);
       setError("");
+      publishState("recommending", "archive", { documentId });
       try {
         const result = await apiClient.getArchiveSuggestions(documentId);
         if (!cancelled) {
           setData(result);
           // Reset dismissed/added when suggestions change
           setDismissedIds(new Set());
+          publishState("done", "archive", { documentId, temporary: true });
         }
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : "加载建议失败");
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : "加载建议失败");
+          publishState("error", "archive", { documentId, temporary: true });
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
