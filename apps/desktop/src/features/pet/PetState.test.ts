@@ -14,7 +14,7 @@ describe("getBackendStatusMood", () => {
 
   it("returns warning when live but not ready (default copy)", () => {
     const result = getBackendStatusMood(true, false);
-    expect(result.mood).toBe("error");
+    expect(result.mood).toBe("warning");
     expect(result.message).toBe(cuteCopy.warningMessage);
   });
 
@@ -36,9 +36,11 @@ describe("getBackendStatusMood", () => {
     expect(errorResult.message).toBe("出现错误。");
 
     const warnResult = getBackendStatusMood(true, false, proCopy);
+    expect(warnResult.mood).toBe("warning");
     expect(warnResult.message).toBe("注意：检测到异常。");
 
     const doneResult = getBackendStatusMood(true, true, proCopy);
+    expect(doneResult.mood).toBe("idle");
     expect(doneResult.message).toBe("就绪，等待指令。");
   });
 

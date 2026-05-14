@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     backend_host: str = "127.0.0.1"
     backend_port: int = 18080
 
-    # User data directory (defaults to ~/ResearchPet)
+    # User data directory (defaults to ~/com.researchpet.app)
     app_data_dir: str = ""
 
     # Logging
@@ -52,7 +52,10 @@ def _get_default_data_dir() -> str:
         base = Path.home() / "Library" / "Application Support"
     else:
         base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
-    return str(base / "ResearchPet")
+    # Must match the Tauri BUNDLEID (tauri.conf.json identifier) so the
+    # NSIS uninstaller "delete app data" checkbox removes the correct directory.
+    # On Windows this resolves to %APPDATA%/com.researchpet.app.
+    return str(base / "com.researchpet.app")
 
 
 _settings: Settings | None = None

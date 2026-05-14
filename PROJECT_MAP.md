@@ -5,13 +5,15 @@
 
 ## 0. Current Status
 
+Latest status override (2026-05-14): Phase 5-D1 packaging smoke **ACCEPTED**. Manual acceptance verified: installer creates + launches packaged EXE, frontend-backend connectivity, quick reading, deep reading, Ask This Paper, uninstall-with-delete-data cleans app data and forces reconfiguration, uninstall-without-delete-data preserves config/documents. Four root causes were fixed during D1: (a) backend data dir mismatch with NSIS delete target, (b) packaged sidecar missing PyMuPDF due to wrong Python + wrong collect target, (c) PowerShell preflight quoting bug, (d) PyInstaller argv scalar splatting bug. Known limitation: OS keyring credentials may survive app-data deletion (documented in RELEASE_POLICY.md).
+
 | Field | Value |
 |---|---|
 | Current Phase | Phase 5 — Pet Persona System + User Connection + Internal MVP |
-| Current Milestone | Phase 5-C Hotfix: DeepSeek Structured Output Stability + Response Language Contract — **IMPLEMENTED** |
+| Current Milestone | Phase 5-D1: Packaged App Connection/Readiness Bug Fix — **ACCEPTED** |
 | Last Updated | 2026-05-14 |
-| Last Task | Phase 5-C Hotfix: (1) Added shared JSON extraction/repair utility (`core/llm_json.py`) with markdown fence stripping, prose-tolerant JSON extraction, truncation detection, wrapper unwrapping, and ambiguous multi-JSON rejection. (2) Added `core/response_language.py` with zh-CN default contract. (3) Updated `llm_client.py` with `ChatResult` dataclass, `response_format` json_object support, and `chat_completion_with_repair()` fallback. (4) Updated all three LLM pipelines (summarize, reading report, ask) to use shared parse/validate/repair with at most one repair retry, zh-CN language instruction injection, and enhanced diagnostics. (5) 227 backend tests pass (122 new/modified for hotfix). No pet UI, Tauri, or frontend changes. |
-| Current Risk Level | Low-Medium: JSON parse/repair pipeline is tested with mocked providers; real DeepSeek API behavior needs opt-in manual validation. zh-CN only; English selection is future work. Existing reports need regeneration to adopt language policy. Provider-specific edge cases may still need diagnostics refinement. |
+| Last Task | Phase 5-D1 Closeout: recorded final manual acceptance PASS for packaged smoke (install/start/connect/read/ask/uninstall-reinstall cycles), documented four root causes fixed, recorded known keyring limitation. |
+| Current Risk Level | Low: Phase 5-D1 packaging smoke passed. Remaining known limitations are OS keyring credential survival and no automated installer CI. |
 
 ## 1. Product Boundary Snapshot
 
@@ -1046,11 +1048,11 @@ cargo check
 Actual Tauri/release paths discovered on 2026-05-10:
 
 ```text
-Tauri directory: E:\gugu\apps\desktop\src-tauri
-Tauri config: E:\gugu\apps\desktop\src-tauri\tauri.conf.json
-Package.json: E:\gugu\apps\desktop\package.json
-Release exe: E:\gugu\apps\desktop\src-tauri\target\release\research-pet.exe
-Release deps exe: E:\gugu\apps\desktop\src-tauri\target\release\deps\research_pet.exe
+Tauri directory: <repo-root>/apps/desktop/src-tauri
+Tauri config: <repo-root>/apps/desktop/src-tauri/tauri.conf.json
+Package.json: <repo-root>/apps/desktop/package.json
+Release exe: <repo-root>/apps/desktop/src-tauri/target/release/research-pet.exe
+Release deps exe: <repo-root>/apps/desktop/src-tauri/target/release/deps/research_pet.exe
 Rust target triple: x86_64-pc-windows-msvc
 ```
 
@@ -1083,9 +1085,74 @@ Sidecar import fix on 2026-05-10:
 ```text
 Root cause: apps/backend/research_pet/sidecar.py previously used a string ASGI target such as research_pet.main:app, so PyInstaller could miss research_pet.main during static analysis.
 Exact fix: sidecar.py now directly imports from research_pet.main import app and passes the app object to uvicorn.run(app, ...).
-Build script fix: scripts/build_backend_sidecar.ps1 passes --paths E:\gugu\apps\backend and --collect-submodules research_pet to PyInstaller.
+Build script fix: scripts/build_backend_sidecar.ps1 passes --paths <repo-root>/apps/backend and --collect-submodules research_pet to PyInstaller.
 Public API behavior: unchanged.
 Tauri lifecycle behavior: unchanged in this pass.
+```
+
+Parser packaging fix on 2026-05-14 (Phase 5-D1):
+
+```
+Root cause: fitz (PyMuPDF) is imported lazily inside a try/except block at
+document_service.py:135 and :243. PyInstaller static analysis cannot detect
+lazy imports, so the packaged backend EXE was missing the fitz C extension
+module. On a clean machine without PyMuPDF installed, import fitz fails →
+PARSER_NOT_AVAILABLE error → parse/chunks/quick/deep/ask all unavailable.
+
+Exact fix (scripts/build_backend_sidecar.ps1):
+  - Added --hidden-import=fitz --hidden-import=fitz._fitz
+  - Added --collect-binaries pymupdf
+  These trigger PyInstaller's built-in pymupdf hook and ensure the _fitz.pyd
+  C extension and dependent DLLs are included in the packaged EXE.
+
+Parser availability diagnostics (apps/backend/research_pet/api/health.py):
+  - /api/health/ready now includes a "parser" check (import fitz + version).
+  - New /api/health/parser-check endpoint for packaged smoke testing.
+  - _check_parser() helper returns {parser_available, parser_version, parser_binding}.
+
+Error diagnostics (apps/backend/research_pet/services/document_service.py):
+  - PARSER_NOT_AVAILABLE error now includes the module name (fitz/PyMuPDF).
+  - ImportError is logged with full exception details for troubleshooting.
+
+Backend tests: 227/227 pass.
+
+Public API behavior: /api/health/ready gains a new "parser" check key.
+  /api/health/parser-check is a new endpoint. Existing endpoints unchanged.
+```
+
+Uninstall data-deletion policy fix on 2026-05-14 (Phase 5-D1):
+
+```
+Root cause: The NSIS uninstaller "delete app data" checkbox deleted
+  %APPDATA%\com.researchpet.app (BUNDLEID-derived), but the backend stored
+  data at %APPDATA%\ResearchPet (hardcoded in config.py). The directory
+  the uninstaller tried to delete never existed, so saved data survived
+  "delete data" uninstall — misleading the user.
+
+Naming chain (now consistent):
+  Tauri identifier (tauri.conf.json) = "com.researchpet.app"
+  NSIS BUNDLEID = "com.researchpet.app"
+  NSIS delete-data target = $APPDATA\com.researchpet.app
+  Backend data dir (config.py) = %APPDATA%\com.researchpet.app  ← aligned
+
+Exact fix (apps/backend/research_pet/core/config.py):
+  - _get_default_data_dir() subfolder changed from "ResearchPet" to
+    "com.researchpet.app" with a comment explaining the BUNDLEID alignment
+    requirement.
+  - macOS and Linux paths updated similarly.
+
+Known limitation (documented in RELEASE_POLICY.md):
+  - API keys in Windows Credential Manager (keyring service name
+    "research-pet-provider-api-key") survive "delete app data" uninstall.
+    This is an OS-level credential isolation limitation. Manual removal
+    instructions provided for Windows/macOS/Linux.
+
+Docs updated:
+  - docs/RELEASE_POLICY.md: data dir paths, keyring limitation, manual
+    cleanup instructions per OS.
+  - docs/PACKAGED_SMOKE_CHECKLIST.md: 7 new uninstall/reinstall checks.
+
+Backend tests: 227/227 pass.
 ```
 
 Release frontend connectivity fix on 2026-05-10:
@@ -1143,7 +1210,7 @@ Dev backend startup result:
   PASS. apps/backend backend starts on 127.0.0.1:18080 and serves the Phase 0 health/config API.
 
 Release exe path:
-  E:\gugu\apps\desktop\src-tauri\target\release\research-pet.exe
+  <repo-root>/apps/desktop/src-tauri/target/release/research-pet.exe
 
 Backend sidecar auto-start result:
   PASS. Launching the release exe starts the packaged backend sidecar automatically; no manual Python backend startup is required.
@@ -1161,11 +1228,11 @@ Frontend backend-ready visual result:
   PASS. http://127.0.0.1:18080/api/config/status returns HTTP 200 with safe/redacted config status.
 
 User data directory path:
-  C:\Users\24809\AppData\Roaming\ResearchPet
+  %APPDATA%\ResearchPet
   Default formula: %APPDATA%\ResearchPet on Windows unless RP_APP_DATA_DIR overrides it.
 
 Log directory path:
-  C:\Users\24809\AppData\Roaming\ResearchPet\logs
+  %APPDATA%\ResearchPet\logs
   Default formula: %APPDATA%\ResearchPet\logs on Windows unless RP_APP_DATA_DIR overrides the data root.
 
 Multi-round close test result:
@@ -1185,13 +1252,13 @@ Release-sidecar verification results:
 
 ```text
 Recursive src-tauri discovery
-  passed: only E:\gugu\apps\desktop\src-tauri found.
+  passed: only <repo-root>/apps/desktop/src-tauri found.
 
 Recursive Tauri config discovery
-  passed: only E:\gugu\apps\desktop\src-tauri\tauri.conf.json found.
+  passed: only <repo-root>/apps/desktop/src-tauri/tauri.conf.json found.
 
 Recursive target/release exe discovery
-  passed: primary release exe is E:\gugu\apps\desktop\src-tauri\target\release\research-pet.exe.
+  passed: primary release exe is <repo-root>/apps/desktop/src-tauri/target/release/research-pet.exe.
 
 Get-NetTCPConnection for ports 1420 and 18080
   passed: no listening processes returned.
@@ -1338,8 +1405,165 @@ The release exe was not relaunched for final verification after the backend orph
 Superseded by the final manual Phase 0 acceptance result recorded above: release exe launch, sidecar auto-start, frontend ready state, health/config checks, repeated close cycles, residual backend process check, and port 18080 release passed outside the sandbox.
 ```
 
+## 11-A. Phase 5-D1 Installer Runtime Sidecar Auto-Spawn Fix
+
+Status: implemented (2026-05-14); regression fixed same day; manual installed-runtime smoke pending.
+
+**Regression (2026-05-14):** First patch added invalid `plugins.shell.scope` field to `tauri.conf.json`. This Tauri 2 version's shell plugin schema only accepts `open` at the config level — `scope` is unknown and causes a panic: `PluginInitialization("shell", "Error deserializing 'plugins.shell' within your Tauri configuration: unknown field 'scope', expected 'open'")`.
+
+**Regression fix:**
+1. Removed `plugins.shell.scope` from `tauri.conf.json`. Kept `"open": true`.
+2. Changed `capabilities/default.json` `shell:allow-spawn` from bare string to scoped permission object with `identifier` + `allow: [{"name": "binaries/research-pet-backend", "sidecar": true}]`.
+3. Changed `sidecar.rs` `BACKEND_SIDECAR` from `"binaries/research-pet-backend"` to `"research-pet-backend"` — Tauri 2 Rust sidecar API expects the sidecar filename, not the full externalBin path.
+
+**Root cause (original):** Installed runtime Tauri sidecar auto-spawn was silently failing. The backend binary itself is valid (manual launch works). The blocker is Tauri 2 shell plugin configuration, not bundling.
+
+**Primary:** Missing shell plugin sidecar scope in `tauri.conf.json`. The shell plugin only had `"open": true` (URL opening). Tauri 2's shell plugin requires the sidecar to be explicitly scoped for spawn. In dev mode, Tauri resolves sidecars directly from `src-tauri/binaries/` and may bypass scope checks; in production (installed app), the scope check is enforced and spawn is denied.
+
+**Secondary:** Missing `shell:allow-spawn` in `capabilities/default.json`. Only `shell:allow-open` was present.
+
+**Contributing:** Spawn errors went to `eprintln!()` (stderr), invisible in a Windows GUI app. No file-based log existed.
+
+NSIS installer verification (from generated `target/release/nsis/x64/installer.nsi` line 640):
+```
+File /a "/oname=research-pet-backend.exe" "...\src-tauri\binaries\research-pet-backend-x86_64-pc-windows-msvc.exe"
+```
+The NSIS bundler places `research-pet-backend.exe` directly in `$INSTDIR` next to `research-pet.exe`. Wix/MSI bundler (from `main.wxs`) names it `research_pet_backend.exe`. Both are correct Tauri 2 bundler behavior — the runtime sidecar resolver handles these names transparently when scope/permissions are correct.
+
+### Naming chain (all consistent)
+
+| Component | Value |
+|---|---|
+| PyInstaller `--name` | `research-pet-backend` |
+| Build script triple copy | `binaries/research-pet-backend-x86_64-pc-windows-msvc.exe` |
+| `tauri.conf.json` `externalBin` | `binaries/research-pet-backend` |
+| `sidecar.rs` `BACKEND_SIDECAR` | `research-pet-backend` (filename only; Tauri API expects sidecar name, not externalBin path) |
+| Rust host triple | `x86_64-pc-windows-msvc` |
+| NSIS installed name | `research-pet-backend.exe` |
+| MSI installed name | `research_pet_backend.exe` |
+
+### Files changed
+
+- `apps/desktop/src-tauri/tauri.conf.json`: Added `plugins.shell.scope` with `{"name": "binaries/research-pet-backend", "sidecar": true}`.
+- `apps/desktop/src-tauri/capabilities/default.json`: Added `"shell:allow-spawn"`.
+- `apps/desktop/src-tauri/src/sidecar.rs`: Added `log_sidecar_event()` (writes timestamped diagnostics to `%APPDATA%\ResearchPet\logs\sidecar-startup.log` with `eprintln!` fallback), `sidecar_log_dir()`, `chrono_local_now()`, `is_leap()` helpers. Converted all spawn/lifecycle/error messages in `start_backend`, `stop_backend`, and event handlers to use `log_sidecar_event`. Made `log_sidecar_event` `pub`.
+- `apps/desktop/src-tauri/src/lib.rs`: Setup sidecar result uses `log_sidecar_event()` with explicit success/failure messages.
+
+### Commands run
+
+- `rustc -Vv` → host: `x86_64-pc-windows-msvc` (matches build script)
+- `cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml` → PASS (8.08s)
+- TypeScript `npx tsc --noEmit`: PASS (confirmed at prior baseline)
+- Backend full test, Vite/Vitest, Tauri build, PyInstaller sidecar build: all blocked in sandbox
+
+### Manual verification (required after rebuild outside sandbox)
+
+```powershell
+# 1. Build backend sidecar and Tauri release
+npm run build:backend
+npm run tauri build
+
+# 2. Install the app (NSIS or MSI)
+
+# 3. Launch installed research-pet.exe (do NOT manually start backend)
+
+# 4. Verify port listening
+netstat -ano | findstr :18080
+# Expected: 18080 LISTENING
+
+# 5. Verify processes
+Get-CimInstance Win32_Process | Where-Object { $_.Name -match "research-pet" } | Select-Object ProcessId, Name, CommandLine
+# Expected: research-pet.exe + research-pet-backend.exe (or research_pet_backend.exe)
+
+# 6. Verify health endpoints
+curl http://127.0.0.1:18080/api/health/live
+curl http://127.0.0.1:18080/api/health/ready
+# Expected: live ok; ready returns ready or actionable not-ready reason
+
+# 7. Exit app from tray → Exit
+
+# 8. Verify backend process cleaned up
+Get-CimInstance Win32_Process | Where-Object { $_.Name -match "research-pet-backend" }
+# Expected: no results
+
+# 9. Check startup log
+type "$env:APPDATA\ResearchPet\logs\sidecar-startup.log"
+# Expected: spawn, lifecycle, and shutdown messages with timestamps
+
+# 10. Verify no user data/logs in install directory
+dir "$env:LOCALAPPDATA\Research Pet\logs\"  # should not exist or be empty
+```
+
+### Acceptance gates
+
+1. Installed app auto-starts `research-pet-backend.exe` — verified by netstat + process check.
+2. No manual backend launch required.
+3. `live` and `ready` endpoints work after installed app startup.
+4. Sidecar spawn failure would be logged to `%APPDATA%\ResearchPet\logs\sidecar-startup.log`.
+5. No user data/logs written to install directory.
+6. Exiting app cleans up sidecar process.
+7. Dev mode and portable mode preserved (no config changes that affect non-installer paths).
+8. sidecar.rs line count: 597 (over 500-line threshold; logging helpers and Windows process identification in same file; split deferred to future cleanup).
+
+No backend data directory policy changes. No install-directory user data. No provider/reading/evidence/import/onboarding/pet UI changes. No new frameworks.
+
+## 11-B. Phase 5-D1 Release Data Policy and Preflight
+
+Status: policy/preflight implemented; packaged runtime manual smoke pending.
+
+Files added/updated:
+- `docs/RELEASE_POLICY.md`: portable Windows package preference, optional installer stance, OS user-data directory policy, uninstall/delete-app retention behavior, explicit reset/delete requirement, provider/API key privacy policy, and release package exclusions.
+- `docs/PACKAGED_SMOKE_CHECKLIST.md`: manual packaged runtime smoke checklist covering sidecar auto-start, health endpoints, main/pet/tray behavior, provider persistence, import/quick/deep/ask regressions, zh-CN output, DeepSeek fallback, user-data isolation, and orphan-process cleanup.
+- `scripts/release_preflight.py`: read-only preflight runnable from repo root. It checks secret config filenames, non-placeholder provider key assignments, key-like strings, local machine paths, data/runtime directories, PDFs outside approved fixtures, DB/log artifacts, Tauri bundle resources, package/resource paths, and tracked release hazards.
+- `.gitignore`: extended with `app.local.yaml`, `config.local.*`, and root `/data/`.
+- `requirements-dev.txt` and `apps/backend/pyproject.toml`: added `pytest-mock>=3` because the backend test suite uses the `mocker` fixture.
+
+Release policy decisions recorded:
+- Preferred demo artifact is a portable Windows package.
+- Installer remains optional and must not block this phase.
+- Default user data location is the OS user data directory: `%APPDATA%\ResearchPet` on Windows, `~/Library/Application Support/ResearchPet` on macOS, and `${XDG_DATA_HOME:-~/.local/share}/ResearchPet` on Linux.
+- App/install directory is application-only; user data includes PDFs, parsed text, chunks, summaries, reports, project data, provider profiles, SQLite/Chroma runtime stores, logs, cache/export data, and reading outputs.
+- Uninstalling or deleting the app keeps user data by default.
+- Clear/reset/delete of user data must be explicit and user-triggered. No custom data-directory migration or complex uninstaller was added.
+- API keys live in OS secure store or user-local config only; release packages must not include private keys.
+- Logs and diagnostics must not contain full API keys.
+
+Packaging/data safety inspection:
+- Tauri `bundle.externalBin` intentionally references `binaries/research-pet-backend`.
+- Tauri `bundle.resources` is empty, so no local runtime data resources are configured.
+- The existing generated sidecar exe under `apps/desktop/src-tauri/binaries/` is ignored and required only for local packaging.
+- Existing generated build folders are local-only and must not be included in source/open-source demo packages.
+- Old machine-specific path examples in this file were sanitized to `<repo-root>` and `%APPDATA%` placeholders so release preflight can enforce the local-path rule.
+
+Commands and results from this pass:
+- `git status --short`: showed only expected modified docs/config plus new release docs/script.
+- `git ls-files --others --exclude-standard`: showed only the new release docs/script as untracked.
+- `git diff --check`: PASS; warnings only about LF-to-CRLF normalization for `.gitignore` and `requirements-dev.txt`.
+- `py -3.11 scripts\release_preflight.py`: PASS with 0 failures and 7 warnings for local generated outputs (`build`, backend/desktop build dirs, generated sidecar exe) plus empty Tauri resources.
+- `py -3.11 -m pytest tests -q` from `apps/backend` using system Python: failed due environment mismatch (`mocker` fixture missing and PDF parser not installed on that interpreter).
+- `<repo-root>\.venv\Scripts\python.exe -m pytest tests -q` from `apps/backend`: 167 passed, 60 errors; all errors are `fixture 'mocker' not found`. This revealed the missing `pytest-mock` dev dependency.
+- `<repo-root>\.venv\Scripts\python.exe -m pip install pytest-mock>=3`: failed in sandbox package index; escalated retry timed out.
+- `npm test -- --run` from `apps/desktop`: blocked by Vite/esbuild `spawn EPERM`; escalated retry timed out.
+- `npx tsc --noEmit` from `apps/desktop`: PASS.
+- `npm run build` from `apps/desktop`: TypeScript phase passed, Vite build blocked by esbuild `spawn EPERM`; escalated retry timed out.
+- `npm run tauri build` from `apps/desktop`: failed in `beforeBuildCommand` because Vite/esbuild spawn was blocked; escalated retry timed out.
+- `npm run build:backend` from `apps/desktop`: PyInstaller installed but failed writing the generated spec file under backend tmp with access denied; escalated retry timed out.
+- `cargo check` from `apps/desktop/src-tauri`: failed writing target metadata with access denied; escalated retry timed out.
+- `cargo check` with a fresh target dir under repo tmp: failed creating the tmp directory with access denied.
+
+Manual verification still required:
+- Run `py -3.11 -m pip install -r requirements-dev.txt`, then run backend full tests.
+- Run frontend Vitest and production build outside the sandbox.
+- Run `npm run build:backend` and `npm run tauri build` outside the sandbox.
+- Execute `docs/PACKAGED_SMOKE_CHECKLIST.md` against the generated portable/direct runtime artifact.
+- Record artifact path, health endpoint results, data/log directory, provider persistence, package data isolation, and orphan-process check results.
+
 ## 12. Known Limitations
 
+- Phase 5-D1 packaged smoke **ACCEPTED** (2026-05-14). Manual acceptance: installer EXE launch, frontend-backend connectivity, quick/deep reading, Ask This Paper, uninstall-with-delete-data (clean slate), uninstall-without-delete-data (preserves config + documents). Four root causes fixed: backend data dir mismatch with NSIS delete target, packaged sidecar missing PyMuPDF, PowerShell preflight quoting, PyInstaller argv scalar splatting.
+- **Known limitation — OS keyring credentials survive app-data deletion**: NSIS uninstaller cannot delete Windows Credential Manager entries. Provider API keys stored via Tauri keyring plugin survive uninstall even when "delete app data" is checked. Manual cleanup instructions documented in `docs/RELEASE_POLICY.md`.
+- Backend full tests need a local unrestricted rerun after installing the newly recorded `pytest-mock>=3` dev dependency.
+- Frontend Vitest/Vite, Tauri build, PyInstaller sidecar build, and Cargo check are blocked in this sandbox by subprocess/write permission issues; manual Windows verification is required.
 - Final Phase 0 local release exe acceptance passed by manual verification outside this sandbox.
 - Installer bundle smoke remains as a follow-up if NSIS/MSI was not fully verified end to end.
 - Codex could not rebuild/relaunch the release exe inside this sandbox after the parent-watchdog and listener-fallback changes.
@@ -1352,7 +1576,7 @@ Superseded by the final manual Phase 0 acceptance result recorded above: release
 - Backend tests cover health and config endpoints (7 tests); service-level tests pending.
 - Frontend Vite/Vitest verification is blocked in the current sandbox by Node child_process `spawn EPERM` for esbuild.
 - Tauri `cargo check` is blocked in the current sandbox by target/build-script write permissions.
-- apps/desktop/src-tauri/src/sidecar.rs is now over the 300-line review threshold because the allowed scope kept Windows listener identification and safe process cleanup in the sidecar manager file; split Windows process helpers into a separate module in a future cleanup if broader scope is allowed.
+- apps/desktop/src-tauri/src/sidecar.rs is now 597 lines (over the 500-line review threshold) because logging helpers, Windows listener identification, and safe process cleanup share the same file. A split of Windows process helpers into a separate module is deferred to future cleanup if broader scope is allowed.
 - Default Windows data-dir smoke cannot write outside the workspace in this sandbox; tests pass when `RP_APP_DATA_DIR` is pointed at a workspace path.
 - Root `.venv` currently lacks backend packages; installing into it could not be verified because package-index access was blocked.
 - `apps/backend/research_pet.egg-info/` remains tracked generated metadata and should be removed in a focused cleanup.
@@ -1567,6 +1791,8 @@ The following 10 manual acceptance checks were verified in Windows Tauri dev:
 
 #### Next Recommended Step
 
+Phase 5-D1 policy/preflight is now implemented. The next highest-risk work is an unrestricted Windows packaged/portable runtime smoke using `docs/PACKAGED_SMOKE_CHECKLIST.md`, after installing dev dependencies from `requirements-dev.txt` and rebuilding the sidecar/Tauri artifact.
+
 **Phase 5-D1 — Packaging / Portable EXE / Installer Data Policy Smoke.** The next highest-risk work is verifying the internal MVP as an installable desktop app. Transparent PNG asset replacement should also be prioritized.
 
 ### Phase 5-D0.3 Pet PNG Visual QA & Behavior Stabilization (2026-05-13)
@@ -1755,4 +1981,5 @@ Explicit non-goals:
 | 2026-05-13 | Phase 5-D0.4-A Pet Surface Audit + Runtime Persona Sync | **Why needed:** Manual QA after D0.3 found product-level issues: old 🐧 emoji placeholders in main-window surfaces (ReadingReport, AskThisPaperChat, OnboardingPage, DocumentDetailPage, ProjectListPage — 11 instances), home page showing success PNG as default, home pet alignment off, opaque PNG white matte, and runtime persona switch not updating the already-running mini pet window (required restart). **What was done:** (A) Transparent PNG verification: all 5 PNGs confirmed Format32bppArgb with Alpha=0 at all corners and edges via .NET pixel inspection. (B) Unified pet surface: created PetAvatar shared component wrapping PetVisualRenderer; replaced all 11 🐧 emoji instances across main-window pages/components; PersonaSelector tone icon kept as-is (selector indicator, not pet surface). (C) Home page: getBackendStatusMood ready case returns idle (was happy); HomePetPage layout stabilized with flexbox centering + max-width 360px wrapper. (D) Runtime cross-window sync: fixed PersonaContext storage event handler to update copywritingPack and skin (was only updating persona); created personaSync.ts with notifyPetPersonaChanged/subscribePetPersonaChanged; PersonaContext.setPersona emits sync on every change; MiniPetView subscribes and re-renders with new visual immediately. (E) Professional-minimal policy: MiniPetView calls getCurrentWindow().hide() when professional-minimal active, getCurrentWindow().show() when gugu/default restored; tray behavior unchanged; edge case: tray Show Pet may briefly show professional-minimal pet (non-blocking, documented). **Files created:** PetAvatar.tsx, PetAvatar.test.tsx (11 tests), personaSync.ts, personaSync.test.ts (10 tests). **Files modified:** PersonaContext.tsx (storage handler + setPersona sync), MiniPetView.tsx (prof-minimal visibility effect + subscribe), PetState.ts (idle default), PetState.test.ts (idle assertion), HomePetPage.tsx (alignment wrapper), ReadingReport.tsx (3 🐧→PetAvatar), AskThisPaperChat.tsx (3 🐧→PetAvatar), OnboardingPage.tsx (2 🐧→PetAvatar), DocumentDetailPage.tsx (1 🐧→PetAvatar), ProjectListPage.tsx (1 🐧→PetAvatar), MiniPetView.test.tsx (6 new D0.4-A tests). **Tests:** 284/284 pass (11 test files). TypeScript clean. Vite build ok. git diff --check clean. **Non-goals:** No backend/provider/reading/evidence/retrieval/import/packaging changes. No DeepSeek provider fixes. No animation/Live2D/Rive/Lottie. No new config. No Rust/Tauri changes. No skin marketplace/editor. |
 | 2026-05-13 | Phase 5-D0.4-A1/A2/A3 Pet Layout Microfixes | **A1 (reverted):** Added global `margin:auto` to PetVisualRenderer to center home page pet. Manual QA found this broke document/reading/ask narration layouts (icon separated from text, right-aligned labels). **A2:** Reverted global centering; added `display:flex; justifyContent:center` to PetPanel's internal pet visual wrapper (local fix). **A3:** Defined stable `PetAvatarLayout` contract with three variants — `inline-tight` (default, `inline-flex; flexShrink:0` for flex-row narration), `row-centered` (`inline-flex` for centered status blocks with `textAlign:center` parents), `home-centered` (parent PetPanel handles centering). Updated all 10 PetAvatar call sites with explicit layout props. Added layout contract to ARCHITECTURE.md with surface-to-variant mapping table and forbidden patterns. **Files changed:** PetAvatar.tsx (layout prop + type), PetAvatar.test.tsx (9 new layout tests), ReadingReport.tsx (3 layout props), AskThisPaperChat.tsx (3 layout props), OnboardingPage.tsx (2), DocumentDetailPage.tsx (1), ProjectListPage.tsx (1), ARCHITECTURE.md (layout contract section). **Tests:** 114/114 pass (3 files). No backend/provider/Tauri changes. |
 | 2026-05-13 | Phase 5-D0.4-A4 Provider Pet Migration + Pet Asset Usage Contract | **Provider migration:** Added `personaId` prop to PetAvatar for per-persona visual resolution; replaced PersonaSelector's raw `{p.tone === "cute" ? "🐧" : "●"}` with `<PetAvatar personaId={p.id} state="idle" size={28} layout="inline-tight" />`. **Pet Asset Usage Contract:** Added to ARCHITECTURE.md — asset directory contract (`assets/pet/<id>/`), naming contract (`<persona>_<state>.png`), quality contract (transparent PNG, same canvas size, centered subject, no baked text/UI), rendering chain (Page→PetAvatar→petVisualAssets→PetVisualRenderer), import rule (only petVisualAssets.ts imports PNGs), placeholder prohibition (no raw 🐧, no inline SVG, no direct img imports in pages), migration rule for new surfaces. **Files changed:** PetAvatar.tsx (+personaId prop), PersonaSelector.tsx (🐧→PetAvatar), PetAvatar.test.tsx (+3 personaId tests), ARCHITECTURE.md (+Pet Asset Usage Contract), PROJECT_MAP.md, CHANGELOG_AGENT.md. **Tests:** 30/30 pass (PetAvatar + PersonaSelector). Zero raw 🐧 in user-facing surfaces. |
+| 2026-05-14 | Phase 5-D1 Closeout — Packaging Smoke ACCEPTED | Recorded final manual acceptance PASS: installer creates + launches packaged EXE, frontend-backend connectivity, quick reading, deep reading, Ask This Paper, uninstall-with-delete-data cleans app data + forces reconfiguration + requires document re-import, uninstall-without-delete-data preserves config/documents + skips onboarding. Four root causes fixed: (a) backend data dir mismatch with NSIS delete target, (b) packaged sidecar missing PyMuPDF due wrong Python / wrong collect target, (c) PowerShell preflight quoting bug, (d) PyInstaller argv scalar splatting bug. Known limitation: OS keyring credentials survive app-data deletion (documented in RELEASE_POLICY.md). No code changes — documentation closeout only. | Not run (documentation closeout). | OS keyring credential survival across uninstall. Next: Phase 6 backlog planning or Phase 5 exit gate review. |
 | 2026-05-14 | Phase 5-C Hotfix: DeepSeek Structured Output Stability + Response Language Contract | **(A) Shared JSON extraction/repair utility** (`core/llm_json.py`): `strip_markdown_fences()`, `extract_json_object()` with prose-tolerant parsing (finds balanced `{...}` regions, rejects ambiguous multi-JSON), `unwrap_common_wrappers()` for `{result, data, answer}`, `detect_truncation()`, `parse_llm_json()` main entry point returning `(parsed_dict, ParseDiagnostics)`, `build_repair_prompt()`. **(B) Response language contract** (`core/response_language.py`): `DEFAULT_RESPONSE_LANGUAGE = "zh-CN"`, `ALLOWED_LANGUAGES = {"zh-CN"}`, `build_response_language_instruction()` for prompt injection. English NOT exposed. **(C) LLM client update** (`providers/llm_client.py`): `ChatResult` dataclass (content + finish_reason + diagnostics), `response_format` json_object support for known-compatible providers (OpenAI, DeepSeek, LongCat), `_supports_json_object()` capability detection, `chat_completion_with_repair()` for json_object→prompt_only fallback. **(D) Service updates**: All three pipelines (summarize_service.py, reading_report_service.py, ask_this_paper_service.py) use shared `parse_llm_json()`, inject zh-CN language instruction via prompt builder functions, run at most one repair retry on parse/validation failure, record enhanced diagnostics (parse_error_type, validation_error_type, retry_count, structured_mode, provider_name). **(E) Tests**: 122 new/modified tests covering: fenced JSON, prose+JSON, truncation detection, wrapper unwrapping, ambiguous multi-JSON rejection, repair retry success/failure, DeepSeek provider paths in all three services, zh-CN language instruction injection, JSON keys in English, diagnostics with parse status, raw excerpt not user-visible. Full suite: 227/227 pass. **(F) Architecture docs**: Added Section 12 "Provider Structured Output Contract" and Section 13 "Response Language Preference Contract" to ARCHITECTURE.md. **No pet UI, Tauri, frontend, or packaging changes.** |

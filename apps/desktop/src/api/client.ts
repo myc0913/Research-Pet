@@ -4,9 +4,28 @@ export interface HealthLiveResponse {
   status: string;
 }
 
+export interface ParserCheck {
+  ok: boolean;
+  name: string;
+  version: string | null;
+  error_code: string | null;
+  message: string | null;
+}
+
+export interface HealthReadyChecks {
+  data_dir: boolean;
+  log_dir: boolean;
+  raw_documents_dir: boolean;
+  parsed_dir: boolean;
+  chunks_dir: boolean;
+  summaries_dir: boolean;
+  config_dir: boolean;
+  parser: ParserCheck;
+}
+
 export interface HealthReadyResponse {
   status: string;
-  checks: Record<string, boolean>;
+  checks: HealthReadyChecks;
 }
 
 export interface ConfigStatusResponse {

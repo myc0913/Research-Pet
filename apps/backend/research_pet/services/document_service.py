@@ -133,9 +133,10 @@ class DocumentService:
 
         try:
             import fitz  # noqa: F401  # pymupdf
-        except ImportError:
+        except ImportError as exc:
+            logger.error("PDF parser (fitz/PyMuPDF) not available: %s", exc)
             raise DocumentServiceError(
-                "PDF 解析组件未安装，请联系支持。",
+                "PDF 解析组件未安装(fitz/PyMuPDF)，请联系支持。",
                 error_code="PARSER_NOT_AVAILABLE",
             )
 

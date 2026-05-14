@@ -781,6 +781,58 @@ Do not:
 - No developer panel is required for normal use.
 - Failures have understandable next steps.
 
+### Phase 5-D1: Release Data Policy & Packaged Runtime Smoke (2026-05-14)
+
+#### Phase 5-D1 Sidecar Auto-Spawn Fix — IMPLEMENTED (2026-05-14)
+
+Root cause: Installed runtime Tauri sidecar auto-spawn was silently failing. Backend binary is valid (manual launch works). Two missing configurations:
+
+1. **Shell plugin sidecar scope** missing in `tauri.conf.json` — only `"open": true` was configured; Tauri 2 requires sidecar to be explicitly scoped for spawn in production.
+2. **`shell:allow-spawn` permission** missing in `capabilities/default.json` — only `shell:allow-open` was present.
+
+NSIS/MSI bundler naming verified correct from generated installer scripts — bundling was not the problem.
+
+Fix:
+- `tauri.conf.json`: Added `plugins.shell.scope` with `{"name": "binaries/research-pet-backend", "sidecar": true}`.
+- `capabilities/default.json`: Added `"shell:allow-spawn"`.
+- `sidecar.rs`: Added `log_sidecar_event()` — writes timestamped diagnostics to `%APPDATA%\ResearchPet\logs\sidecar-startup.log`. All spawn/lifecycle/error messages now go to file + eprintln fallback.
+- `lib.rs`: Setup sidecar result logged via `log_sidecar_event()`.
+- Naming chain confirmed consistent: PyInstaller → build script (with triple) → externalBin (without triple) → Rust sidecar call → NSIS/MSI installed name.
+
+`cargo check` passes. Manual installed-runtime smoke pending (requires Tauri rebuild outside sandbox).
+
+#### Phase 5-D1 Policy/Preflight — Implemented (2026-05-14)
+
+Implemented:
+- Release policy documented in `docs/RELEASE_POLICY.md`.
+- Packaged runtime smoke checklist documented in `docs/PACKAGED_SMOKE_CHECKLIST.md`.
+- Read-only release safety preflight added at `scripts/release_preflight.py`.
+- Preflight checks local secret config files, non-placeholder provider key assignments, key-like tokens, local machine paths, data/runtime directories, PDFs outside approved fixtures, DB/log artifacts, package/resource paths, Tauri resources, and tracked release hazards.
+- `.gitignore` now covers `app.local.yaml`, `config.local.*`, and root `/data/`.
+- `requirements-dev.txt` and `apps/backend/pyproject.toml` now record `pytest-mock>=3`, matching the existing backend test suite's `mocker` fixture usage.
+
+Recorded release decisions:
+- Preferred demo artifact: portable Windows package.
+- Installer is optional and not a blocker for D1.
+- User data belongs in the OS user data directory, not beside the EXE or inside install/app directories.
+- Uninstall/delete-app keeps user data by default.
+- Reset/delete data must be explicit and user-triggered.
+- API keys must not be included in release packages.
+- No custom data-directory migration is implemented in this phase.
+
+Verification status:
+- Static packaging/data inspection passed: Tauri `bundle.resources` is empty; `bundle.externalBin` intentionally includes the backend sidecar.
+- Release preflight passes locally with warnings for ignored/generated build outputs.
+- TypeScript passes.
+- `cargo check` passes (sidecar fix verified).
+- Full packaged runtime smoke is still pending because this sandbox blocks Vite/esbuild, PyInstaller, and Cargo write/subprocess paths.
+- Backend full test rerun is pending until `pytest-mock` can be installed from `requirements-dev.txt` in an unrestricted environment.
+
+Manual acceptance still required:
+- Build and run the portable/package artifact on Windows.
+- Complete `docs/PACKAGED_SMOKE_CHECKLIST.md`.
+- Record health endpoint results, provider persistence, user-data isolation, log/key safety, and orphan-process cleanup in `PROJECT_MAP.md`.
+
 ### Phase 5 Anti-Drift Rules
 
 Stop or ask for clarification if a task tries to:

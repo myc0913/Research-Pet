@@ -29,7 +29,10 @@ apps/desktop/src-tauri/binaries/*.exe
 .env
 .env.*
 !.env.example
+app.local.yaml
+config.local.*
 .claude/settings.local.json
+/data/
 
 # No root npm package in this repo
 /package-lock.json

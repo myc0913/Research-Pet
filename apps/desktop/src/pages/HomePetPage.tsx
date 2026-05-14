@@ -6,7 +6,7 @@ import { getPersonaCopywritingPack } from "../features/pet/copywriting";
 import { PetPanel } from "../features/pet/PetPanel";
 import type { TaskState } from "../features/pet/PetStateDisplay";
 
-type Status = "checking" | "live" | "ready" | "error";
+type Status = "checking" | "live" | "ready" | "not_ready" | "error";
 
 interface HomePetPageProps {
   onEnterLibrary: () => void;
@@ -18,6 +18,7 @@ function moodToTaskState(mood: PetState["mood"]): TaskState {
   switch (mood) {
     case "loading": return "loading";
     case "happy": return "done";
+    case "warning": return "warning";
     case "error": return "error";
     default: return "idle";
   }
@@ -52,6 +53,8 @@ export function HomePetPage({ onEnterLibrary, onEnterSettings, onEnterProjects }
 
         if (ready.status === "ready") {
           setStatus("ready");
+        } else if (ready.status === "not_ready") {
+          setStatus("not_ready");
         }
 
         setPetState(
@@ -171,12 +174,14 @@ function StatusBadge({ status }: { status: Status }) {
     checking: "#f0ad4e",
     live: "#5bc0de",
     ready: "#5cb85c",
+    not_ready: "#f0ad4e",
     error: "#d9534f",
   };
   const labelMap: Record<Status, string> = {
     checking: "检查中...",
     live: "已在线",
     ready: "就绪",
+    not_ready: "部分就绪",
     error: "连接失败",
   };
   return (

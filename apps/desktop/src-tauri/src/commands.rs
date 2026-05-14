@@ -36,22 +36,24 @@ pub fn get_data_dir() -> String {
     get_default_data_dir()
 }
 
+// Must match the Tauri BUNDLEID (tauri.conf.json identifier) so the
+// NSIS uninstaller "delete app data" checkbox removes the correct directory.
 fn get_default_data_dir() -> String {
     if cfg!(target_os = "windows") {
         let appdata = std::env::var("APPDATA").unwrap_or_else(|_| {
             let home = std::env::var("USERPROFILE").unwrap_or_default();
             format!("{}\\AppData\\Roaming", home)
         });
-        format!("{}\\ResearchPet", appdata)
+        format!("{}\\com.researchpet.app", appdata)
     } else if cfg!(target_os = "macos") {
         let home = std::env::var("HOME").unwrap_or_default();
-        format!("{}/Library/Application Support/ResearchPet", home)
+        format!("{}/Library/Application Support/com.researchpet.app", home)
     } else {
         let data_home = std::env::var("XDG_DATA_HOME").unwrap_or_else(|_| {
             let home = std::env::var("HOME").unwrap_or_default();
             format!("{}/.local/share", home)
         });
-        format!("{}/ResearchPet", data_home)
+        format!("{}/com.researchpet.app", data_home)
     }
 }
 

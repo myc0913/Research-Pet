@@ -4,12 +4,14 @@ import type { PetTaskState } from "../features/pet/personaTypes";
 import { PetVisualRenderer } from "../features/pet/PetVisualRenderer";
 
 /** Map legacy PetMood to PetTaskState. */
-function moodToTaskState(mood: "idle" | "loading" | "happy" | "error"): PetTaskState {
+function moodToTaskState(mood: "idle" | "loading" | "happy" | "warning" | "error"): PetTaskState {
   switch (mood) {
     case "happy":
       return "done";
     case "loading":
       return "loading";
+    case "warning":
+      return "warning";
     case "error":
       return "error";
     default:
@@ -18,7 +20,7 @@ function moodToTaskState(mood: "idle" | "loading" | "happy" | "error"): PetTaskS
 }
 
 interface PetPlaceholderProps {
-  state: "idle" | "loading" | "happy" | "error";
+  state: "idle" | "loading" | "happy" | "warning" | "error";
   size?: number;
   message?: string;
 }
@@ -31,6 +33,7 @@ export function PetPlaceholder({ state, size = 160, message }: PetPlaceholderPro
     idle: copy.idleMessage,
     loading: copy.loadingMessage,
     happy: copy.doneMessage,
+    warning: copy.warningMessage,
     error: copy.errorMessage,
   };
 

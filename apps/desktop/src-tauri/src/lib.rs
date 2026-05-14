@@ -78,8 +78,15 @@ pub fn run() {
         .setup(|app| {
             setup_tray(app)?;
 
-            if let Err(error) = sidecar::start_backend(app.handle()) {
-                eprintln!("Backend sidecar did not start automatically: {error}");
+            match sidecar::start_backend(app.handle()) {
+                Ok(()) => {
+                    sidecar::log_sidecar_event("backend sidecar auto-start ok from setup");
+                }
+                Err(error) => {
+                    sidecar::log_sidecar_event(&format!(
+                        "BACKEND SIDECAR AUTO-START FAILED: {error}"
+                    ));
+                }
             }
 
             let main_window = app.get_webview_window("main").unwrap();

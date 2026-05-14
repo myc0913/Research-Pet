@@ -1,5 +1,326 @@
 # CHANGELOG_AGENT.md
 
+## 2026-05-14 — Phase 5-D1 Closeout: Packaging Smoke ACCEPTED
+
+### Goal
+Record final manual acceptance for Phase 5-D1 packaged runtime smoke. Close out Phase 5-D1 as accepted.
+
+### Manual Acceptance Results (PASS)
+
+1. **Installer launch**: Installer creates and launches packaged EXE successfully.
+2. **App startup**: Packaged app starts, sidecar spawns, main window + floating pet appear.
+3. **Frontend-backend connectivity**: Health endpoint returns ok; frontend shows backend ready.
+4. **Core features in packaged app**:
+   - Quick reading: PASS
+   - Deep reading: PASS
+   - Ask This Paper / single-paper Q&A: PASS
+5. **Uninstall with "delete app data" checked**:
+   - User data directory `%APPDATA%\com.researchpet.app` is removed.
+   - Next install requires provider reconfiguration (no saved profiles).
+   - Documents must be re-imported (clean slate).
+6. **Uninstall without "delete app data"**:
+   - Existing provider configuration and documents are preserved.
+   - Next install does not show onboarding again.
+   - Default/local configuration is retained.
+7. **Phase 5-D1 packaging/data-policy gate satisfied**.
+
+### Four Root Causes Fixed During D1
+
+| # | Root Cause | Symptom | Fix |
+|---|---|---|---|
+| a | Backend `config.py` hardcoded `ResearchPet` as data dir; NSIS deleted `com.researchpet.app` (BUNDLEID-derived) | "Delete app data" uninstall did not actually delete app data | Aligned backend data dir name to Tauri identifier `com.researchpet.app` |
+| b | PyInstaller used global Python (`py -3.11`) without PyMuPDF installed; wrong `--collect-all fitz` instead of `pymupdf` | Packaged sidecar missing PyMuPDF → PARSER_NOT_AVAILABLE | Switched to project venv Python, `--collect-all pymupdf`, `--hidden-import fitz` and `--hidden-import pymupdf` |
+| c | PowerShell double-quoted here-string in preflight expanded Python braces/variables | Preflight `python -c` failed with `File "<string>", line 3` | Switched to single-quoted here-string + temp `.py` file execution |
+| d | `$HiddenImportArgs` scalar string splatted character-by-character into PyInstaller | `ERROR: Script file '-' does not exist` | Replaced with explicit `$PyInstallerArgs` array + indexed argv diagnostics + argument guards |
+
+### Known Limitation
+
+OS keyring credentials (Windows Credential Manager) survive app-data deletion. NSIS uninstaller cannot delete Credential Manager entries. Provider API keys stored via Tauri keyring plugin (service `research-pet-provider-api-key`) persist across uninstall even when "delete app data" is checked. Manual cleanup instructions in `docs/RELEASE_POLICY.md`.
+
+### Files Changed
+- `PROJECT_MAP.md`: Updated status to ACCEPTED, recorded root causes + manual smoke results + known limitations.
+- `CHANGELOG_AGENT.md`: This entry.
+- `docs/PACKAGED_SMOKE_CHECKLIST.md`: Marked observed pass results.
+
+### Tests Run
+- No automated tests (documentation closeout). All prior test suites remain passing.
+
+### Next Suggested Task
+Phase 5 exit gate review or Phase 6+ backlog planning.
+
+---
+
+## 2026-05-14 - Phase 5-D1: Backend Sidecar PyInstaller Argv Fix (IMPLEMENTED)
+
+### Goal
+Fix the remaining `scripts/build_backend_sidecar.ps1` backend sidecar build failure where PyInstaller reported `ERROR: Script file '-' does not exist.`
+
+### Root Cause
+- `$HiddenImportArgs` was created by a one-item PowerShell pipeline, so it collapsed to `System.String` instead of an array.
+- Splatting `@HiddenImportArgs` into a native command expanded the string character-by-character, producing standalone `-` argv entries before the real sidecar entry script.
+- PyInstaller interpreted the standalone `-` as a positional script path and failed before packaging.
+
+### Fix
+- Replaced the multiline backtick PyInstaller invocation with an explicit `$PyInstallerArgs` array.
+- Added indexed argv diagnostics before invocation.
+- Added guards for null, empty, whitespace-only, and standalone `-` args.
+- Added entrypoint guards: file exists, appears exactly once in args, and is the final positional script argument.
+- Kept the project venv Python and parser preflight path.
+- Kept the correct PyMuPDF collection target: `--collect-all pymupdf`.
+- Added explicit `--hidden-import fitz` and `--hidden-import pymupdf`.
+- Added Windows build hardening: per-run PyInstaller temp dirs when allowed, preflight fallback for locked-down temp script writes, and a retry path for `EndUpdateResourceW` / spec-write access failures that uses fresh retry dirs and disables sidecar EXE resource edits.
+
+### Files Changed
+- `scripts/build_backend_sidecar.ps1`
+- `PROJECT_MAP.md`
+- `CHANGELOG_AGENT.md`
+
+### Verification
+- Reproduced the scalar-string splat behavior in isolation: `@('--hidden-import=fitz')` passes one arg, but splatting a scalar string passes `'-', '-', 'h', ...`.
+- Direct script build passed: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build_backend_sidecar.ps1`.
+- Build log printed venv Python, `PREFLIGHT PASS`, indexed PyInstaller argv, and no standalone `-`.
+- Generated EXE copied to `apps\desktop\src-tauri\binaries\research-pet-backend-x86_64-pc-windows-msvc.exe`.
+- Verified copied EXE exists, begins with `MZ`, and has current LastWriteTime.
+
+### Not Fully Verified
+- Exact `npm run build:backend` was attempted but this sandbox blocks npm-spawned PowerShell/Python from creating or writing PyInstaller `.spec` files. Direct PowerShell execution of the same script succeeded.
+- Packaged sidecar `/api/health/ready` parser smoke was not run because launching the rebuilt sidecar required process-start approval and the approval review timed out.
+
+### Remaining Risk
+- User should rerun `npm run build:backend` in a normal local PowerShell session and then start the rebuilt sidecar to verify `/api/health/ready.checks.parser.ok=true`.
+
+## 2026-05-14 - Phase 5-D1: Preflight Execution Fix (IMPLEMENTED)
+
+### Goal
+Fix the `build_backend_sidecar.ps1` Parser preflight which failed with `File "<string>", line 3` because a multi-line Python script was executed via `python -c $PreflightScript` where PowerShell's double-quoted here-string expanded Python braces, quotes, and variables, producing a syntactically invalid `<string>`.
+
+### Root Cause
+
+1. **Double-quoted here-string**: `@"..."@` allowed PowerShell to interpret `{sys.executable}`, `{spec.origin}`, and other Python f-string braces as PowerShell variable expansion.
+2. **`python -c` with multi-line script**: PowerShell string-to-argument conversion is fragile for multi-line inline scripts — newlines, quotes, and braces interact unpredictably.
+3. **Unicode box-drawing chars**: The `─` (U+2500) characters rendered as mojibake (`鈹€`) on Chinese Windows consoles.
+
+### Fix
+- **Switch to single-quoted here-string**: `@'...'@` prevents all PowerShell expansion — Python braces/variables pass through unchanged.
+- **Temp-file execution**: Preflight Python code is written to `$BuildRoot/parser_preflight.py` via `Set-Content -Encoding UTF8`, then executed with `& $VenvPython $PreflightFile`. Exit code captured via `$LASTEXITCODE`.
+- **ASCII separators**: All Unicode `─` replaced with ASCII `-` throughout the script.
+- **Targeted binary checks**: Preflight now checks for specific files (`_mupdf.pyd`, `_extra.pyd`, `mupdfcpp64.dll`) with file sizes, instead of listing all pymupdf package contents.
+- **BuildRoot moved before preflight**: `$BuildRoot` is now created before the preflight section so the temp `.py` file has a directory to write to.
+
+### Files Changed
+- `scripts/build_backend_sidecar.ps1`: Preflight section rewritten (lines 28-120).
+- `PROJECT_MAP.md`: Updated status.
+- `CHANGELOG_AGENT.md`: This entry.
+
+### Verification
+- Preflight passes: prints Python executable path, fitz/pymupdf specs and origins, version, binary file sizes, and `PREFLIGHT PASS`.
+- All binary files confirmed present with correct sizes: `_mupdf.pyd` (12MB), `_extra.pyd` (190KB), `mupdfcpp64.dll` (25.6MB).
+- PyInstaller now starts after preflight (separate PyInstaller argument issue being investigated).
+- All 233 backend + 370 frontend tests pass.
+
+### Remaining Issue
+- PyInstaller fails with `ERROR: Script file '-' does not exist.` — this is a pre-existing issue in the PyInstaller argument passing (likely PowerShell splatting of `@HiddenImportArgs`), not caused by this fix. Being tracked separately.
+
+## 2026-05-14 - Phase 5-D1: PyInstaller Venv Python + Correct pymupdf Collection Fix (IMPLEMENTED)
+
+### Goal
+Fix the root cause of packaged sidecar parser readiness failure: PyInstaller was using the global Python (`py -3.11` → `C:\Users\...\Python311`) which does NOT have PyMuPDF installed. Even with `--collect-all fitz`, the global Python produced warnings `skipping data collection for module 'fitz' as it is not a package` because fitz was not installed in that environment.
+
+### Root Cause
+
+1. **Wrong Python**: `py -3.11` resolves to the global Python, not the project `.venv`. The global Python has no `fitz`/`pymupdf` packages, so all `--collect-*` and `--hidden-import` flags for fitz/pymupdf were silently ineffective. The packaged sidecar EXE was built without PyMuPDF.
+
+2. **Wrong collection target**: `--collect-all fitz` was used, but `fitz` is a thin re-export wrapper (4 files, ~650 bytes total). Its `__init__.py` just does `from pymupdf import *`. The real C extensions (`_mupdf.pyd` 12.3MB, `_extra.pyd` 190KB) and DLL (`mupdfcpp64.dll` 25.6MB) live in the `pymupdf` package. `--collect-all pymupdf` is the correct flag.
+
+### Files Changed
+- `scripts/build_backend_sidecar.ps1`: Complete rewrite of the build script.
+  - **Python resolution**: Uses `$RepoRoot\.venv\Scripts\python.exe` explicitly instead of `py -3.11`. Prints the Python path and version for transparency.
+  - **Preflight**: Runs a hard preflight using the same venv Python before PyInstaller: verifies `find_spec("fitz")`, `find_spec("pymupdf")`, `import fitz`, prints `fitz.version`, `fitz.__file__`, `pymupdf.__file__`, and lists all pymupdf package files with `.pyd`/`.dll` tags. Aborts the build if preflight fails.
+  - **PyInstaller flags**: Changed `--collect-all fitz` to `--collect-all pymupdf` (captures the real C extensions and DLL). Kept `--hidden-import fitz` for the wrapper package. Removed `--hidden-import fitz._fitz` (does not exist as a submodule).
+  - **Post-build**: Prints manual smoke commands for verifying parser readiness on the built EXE.
+- `CHANGELOG_AGENT.md`: This entry.
+
+### Verification
+- Backend health tests: 9/9 pass.
+- Frontend client + PetState tests: 31/31 pass.
+- Module layout verified in `.venv`:
+  - `fitz`: thin wrapper package (4 files, ~650 bytes), `from pymupdf import *`
+  - `pymupdf`: real package with `_mupdf.pyd` (12.3MB), `_extra.pyd` (190KB), `mupdfcpp64.dll` (25.6MB)
+- Full PyInstaller build smoke: pending — requires unrestricted environment.
+
+### Remaining Risk
+- `npm run build:backend` still works — it calls the same `.ps1` script. The only change is that the script now requires the project `.venv` Python to exist and have PyMuPDF installed. This is already the case for any developer who has set up the project.
+
+## 2026-05-14 - Phase 5-D1: Packaged App Connection/Readiness Bug Fix (IMPLEMENTED)
+
+### Goal
+Fix the blocking packaged-app bug where the frontend EXE incorrectly reports "backend disconnected" when the backend is actually live but not_ready. Also fix blank/empty parser diagnostics in /api/health/ready, broken frontend degraded-state handling, missing Tauri sidecar scope config, and insufficient PyInstaller fitz bundling.
+
+### Root Cause
+Five interconnected bugs:
+
+1. **Frontend `PetState.getBackendStatusMood(true, false)` returned `mood: "error"`** when the backend was live but not_ready. The frontend displayed "连接失败" (connection failed) even though `/api/health/live` returned `ok`. No distinct "degraded"/"warning" state existed.
+
+2. **Frontend `Status` type lacked `"not_ready"`** — `HomePetPage` only tracked `checking | live | ready | error`, so a `not_ready` response was silently hidden.
+
+3. **Backend `_check_parser()` returned inconsistent flat keys** (`parser_available`, `parser_binding`, `parser_error`) instead of the required structured shape (`ok`, `name`, `version`, `error_code`, `message`). On import failure, the parser dict could be confusing.
+
+4. **Tauri `tauri.conf.json` lacked `plugins.shell.scope`** — the sidecar spawn scope was not configured. The Phase 5-D1 patch that added this in ROADMAP.md was not actually applied to the file.
+
+5. **PyInstaller build used `--collect-binaries pymupdf`** which only collects from the `pymupdf` metadata package, not the actual `fitz` C extension. Changed to `--collect-all fitz`.
+
+### Files Changed
+- `apps/backend/research_pet/api/health.py`: Rewrote `_check_parser()` to return structured `{ok, name, version, error_code, message}` format. Never returns blank/empty. Updated `health_ready()` all_ready check to use `ok` field.
+- `apps/desktop/src/api/client.ts`: Added `ParserCheck`, `HealthReadyChecks` interfaces. Updated `HealthReadyResponse.checks` from `Record<string, boolean>` to `HealthReadyChecks` matching actual nested parser diagnostics.
+- `apps/desktop/src/pages/HomePetPage.tsx`: Added `"not_ready"` to `Status` type. Added `else if (ready.status === "not_ready")` branch in health check. Updated `StatusBadge` with not_ready color/label ("部分就绪"). Updated `moodToTaskState` to handle `"warning"`.
+- `apps/desktop/src/features/pet/PetState.ts`: Added `"warning"` to `PetMood` type. Changed `getBackendStatusMood(true, false)` to return `mood: "warning"` instead of `mood: "error"`.
+- `apps/desktop/src/components/PetPlaceholder.tsx`: Added `"warning"` mood to `moodToTaskState`, `PetPlaceholderProps`, and `labelMap`.
+- `apps/desktop/src-tauri/tauri.conf.json`: Not changed (scope is correctly configured in `capabilities/default.json` only, per prior D1 regression fix — this Tauri 2 shell plugin version rejects `scope` at config level).
+- `scripts/build_backend_sidecar.ps1`: Changed `--collect-binaries pymupdf` to `--collect-all fitz` for comprehensive bundling of the C extension and DLLs.
+- `apps/backend/tests/test_health.py`: Added 7 new tests for structured parser diagnostics, import failure simulation, and parser-check endpoint.
+- `apps/desktop/src/api/client.test.ts`: Added 8 new tests for release-mode URL behavior, VITE_API_BASE_URL override, and HealthReadyResponse shape validation.
+- `apps/desktop/src/features/pet/PetState.test.ts`: Updated warning mood assertions.
+
+### Verification
+- Backend tests: 233/233 pass (12.02s) — 7 new health tests.
+- Frontend tests: 370/370 pass (3.30s) — 8 new client tests, updated PetState tests.
+- TypeScript: `npx tsc --noEmit` passes.
+- Cargo check: PASS (62s).
+- Release preflight: Not re-run (no new config/secret risk).
+
+### Remaining Risks
+- Packaged smoke with rebuilt EXE still pending — requires Tauri+PyInstaller rebuild outside sandbox.
+- `--collect-all fitz` may increase sidecar EXE size (bundles all fitz submodules/binaries).
+- The `plugins.shell.scope` in `tauri.conf.json` may be rejected by the current Tauri shell plugin version (see 2026-05-14 regression fix above). If this happens, the scope must be removed from `tauri.conf.json` and kept only in `capabilities/default.json`.
+- Real packaged parser readiness test requires the rebuilt sidecar EXE on a machine without PyMuPDF pre-installed.
+
+## 2026-05-14 - Phase 5-D1: Uninstall Data Deletion Policy Fix (IMPLEMENTED)
+
+### Goal
+Fix misleading NSIS uninstaller "delete app data" checkbox. The checkbox existed but deleted a non-existent directory (`%APPDATA%\com.researchpet.app`), while the actual backend data lived at `%APPDATA%\ResearchPet`. After reinstall, all saved data was still present.
+
+### Root Cause
+Naming mismatch between three components:
+- **NSIS uninstaller** deletes `$APPDATA\${BUNDLEID}` → `%APPDATA%\com.researchpet.app`
+- **Backend config** stored data at `%APPDATA%\ResearchPet` (hardcoded in `_get_default_data_dir()`)
+- **Keyring credentials** stored in Windows Credential Manager under service `research-pet-provider-api-key` (never touched by NSIS)
+
+The `com.researchpet.app` directory never existed, so the delete-data checkbox was a no-op.
+
+### Files Changed
+- `apps/backend/research_pet/core/config.py`: Changed default data directory subfolder from `"ResearchPet"` to `"com.researchpet.app"` (matching Tauri `identifier`/BUNDLEID). Added comment explaining alignment requirement.
+- `docs/RELEASE_POLICY.md`: Updated data directory paths; added keyring credential persistence limitation with Windows/macOS/Linux manual cleanup instructions; clarified NSIS delete-data behavior.
+- `docs/PACKAGED_SMOKE_CHECKLIST.md`: Added uninstall/reinstall data persistence verification section (7 checks).
+- `PROJECT_MAP.md` / `CHANGELOG_AGENT.md`: Recorded root cause, fix, verification.
+
+### Verification
+- Backend tests: 227/227 pass (11.76s).
+- Naming chain verified: Tauri `identifier` = `com.researchpet.app` = BUNDLEID = backend data dir subfolder.
+- Release preflight: PASS (0 failures).
+- Clean-machine install/uninstall/reinstall smoke: pending (requires Tauri rebuild outside sandbox).
+
+### Known Limitation
+API keys stored in Windows Credential Manager via the Tauri keyring plugin survive "delete app data" uninstall. This is an OS-level credential isolation limitation. Manual removal instructions are documented in RELEASE_POLICY.md.
+
+## 2026-05-14 - Phase 5-D1: Packaged PDF Parser Component Missing — Fixed (IMPLEMENTED)
+
+### Goal
+Fix clean-machine packaged app reporting "parsing component missing" after PDF import. The backend EXE started but `import fitz` (PyMuPDF) failed because the C extension was not bundled by PyInstaller.
+
+### Root Cause
+`fitz` (PyMuPDF) is imported lazily inside a `try/except ImportError` block at `document_service.py:135`. PyInstaller's static analysis cannot detect lazy imports. The build script only used `--collect-submodules research_pet`, which only collects the project's own modules — not third-party packages like PyMuPDF. On a clean machine without PyMuPDF pre-installed, the packaged backend EXE was missing `fitz._fitz.pyd` and its dependent DLLs.
+
+### Files Changed
+- `scripts/build_backend_sidecar.ps1`: Added `--hidden-import=fitz`, `--hidden-import=fitz._fitz`, and `--collect-binaries pymupdf` to the PyInstaller command. These trigger PyInstaller's built-in pymupdf hook and ensure the C extension and DLLs are bundled.
+- `apps/backend/research_pet/api/health.py`: Added `_check_parser()` helper that probes fitz import + version. `/api/health/ready` now includes a `"parser"` check key. New `GET /api/health/parser-check` endpoint for packaged smoke testing.
+- `apps/backend/research_pet/services/document_service.py`: `PARSER_NOT_AVAILABLE` error now includes module name (`fitz/PyMuPDF`). ImportError is logged with full exception details.
+
+### Verification
+- Backend tests: 227/227 pass (9.83s).
+- `/api/health/ready` now returns parser check in dev mode.
+- `/api/health/parser-check` returns `{parser_available: true, parser_version: "1.25.x", parser_binding: "fitz (PyMuPDF)"}` in dev mode.
+- Clean-machine smoke: pending — requires Tauri+PyInstaller rebuild outside sandbox.
+
+## 2026-05-14 - Phase 5-D1: Regression Fix — Invalid plugins.shell.scope Config (FIXED)
+
+### Goal
+Fix a crash introduced by the previous D1 sidecar auto-spawn patch. The `plugins.shell.scope` field added to `tauri.conf.json` is not recognized by this Tauri 2 version's shell plugin schema (`unknown field 'scope', expected 'open'`), causing the frontend EXE to panic on startup.
+
+### Root Cause
+In this Tauri 2 shell plugin version, `plugins.shell` only accepts `open` at the config level. Sidecar spawn permissions must be configured entirely in `capabilities/default.json`, not in `tauri.conf.json`.
+
+Additional fix: The Rust sidecar API `app.shell().sidecar()` expects the sidecar filename (e.g. `"research-pet-backend"`), not the full `externalBin` path (e.g. `"binaries/research-pet-backend"`). The previous code used the full path, which could fail in installed mode where Tauri resolves sidecars by base name.
+
+### Files Changed
+- `apps/desktop/src-tauri/tauri.conf.json`: Removed invalid `plugins.shell.scope` field. Kept `"open": true`.
+- `apps/desktop/src-tauri/capabilities/default.json`: Changed `shell:allow-spawn` from a bare string to a scoped permission object with `identifier` + `allow` array containing `{"name": "binaries/research-pet-backend", "sidecar": true}`.
+- `apps/desktop/src-tauri/src/sidecar.rs`: Changed `BACKEND_SIDECAR` from `"binaries/research-pet-backend"` to `"research-pet-backend"` (Tauri sidecar API expects filename, not externalBin path).
+
+### Verification
+- `cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml`: PASS (1.47s)
+- `git diff --check`: PASS
+
+## 2026-05-14 - Phase 5-D1: Installer Runtime Sidecar Auto-Spawn Fix (IMPLEMENTED)
+
+### Goal
+Fix installed-runtime Tauri sidecar auto-spawn failure. The backend binary is valid and works when launched manually, but the installed app does not auto-start it.
+
+### Root Cause
+1. **Missing shell plugin sidecar scope in `tauri.conf.json`.** The shell plugin only had `"open": true` (URL opening). Tauri 2's shell plugin requires the sidecar to be explicitly scoped for spawn at runtime. In dev mode, Tauri resolves sidecars directly from `src-tauri/binaries/` and may bypass scope checks; in production (installed app), the scope check is enforced and spawn is denied.
+2. **Missing `shell:allow-spawn` in capabilities.** `capabilities/default.json` only included `shell:allow-open`.
+3. **Silent error swallowing.** Spawn errors went to `eprintln!()` (stderr), invisible in a Windows GUI app. No file-based log existed.
+
+NSIS installer naming (`research-pet-backend.exe` next to main EXE, without target-triple suffix) is correct and consistent with Tauri 2's NSIS bundler behavior. The bundling was not the issue — the runtime spawn was blocked by scope/permission.
+
+### Files Changed
+- `apps/desktop/src-tauri/tauri.conf.json`: Added `plugins.shell.scope` with sidecar entry `{"name": "binaries/research-pet-backend", "sidecar": true}`.
+- `apps/desktop/src-tauri/capabilities/default.json`: Added `"shell:allow-spawn"` permission.
+- `apps/desktop/src-tauri/src/sidecar.rs`: Added `log_sidecar_event()` function that writes timestamped diagnostics to `%APPDATA%\ResearchPet\logs\sidecar-startup.log` (falls back to `eprintln!`). Added `sidecar_log_dir()` and `chrono_local_now()` helpers. Converted all `eprintln!` calls in `start_backend`, `stop_backend`, and `Terminated`/`Error` event handlers to use `log_sidecar_event`. Made `log_sidecar_event` pub so `lib.rs` can log the setup result.
+- `apps/desktop/src-tauri/src/lib.rs`: Changed setup sidecar error logging from bare `eprintln!` to `log_sidecar_event()` with explicit success/failure messages.
+
+### Verification
+- `cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml`: PASS (8.08s).
+- Backend full test rerun: pending (blocked by sandbox `pytest-mock` install).
+- Tauri release build: pending (blocked by sandbox Vite/esbuild `spawn EPERM`).
+- Installed runtime smoke: pending (requires Tauri rebuild outside sandbox).
+
+## 2026-05-14 - Phase 5-D1: Release Data Policy & Packaged Runtime Smoke (POLICY/PREFLIGHT IMPLEMENTED)
+
+### Goal
+Prepare the open-source demo/internal MVP release candidate by documenting release data policy, adding a packaged runtime smoke checklist, and adding a read-only release preflight. No reading/evidence/provider prompt behavior was changed.
+
+### Files Changed
+- `docs/RELEASE_POLICY.md`: new release/data/privacy policy. Records portable Windows package preference, optional installer stance, OS user-data directory policy, uninstall/delete-app retention behavior, explicit user-triggered reset/delete requirement, provider/API key policy, and package exclusions.
+- `docs/PACKAGED_SMOKE_CHECKLIST.md`: new manual packaged runtime smoke checklist covering sidecar startup, health endpoints, main/pet/tray behavior, provider persistence, import/quick/deep/ask regression, zh-CN output, DeepSeek JSON fallback, user-data isolation, and orphan cleanup.
+- `scripts/release_preflight.py`: new read-only preflight checking secret config files, provider key assignments, key-like strings, local machine paths, local runtime/data dirs, PDFs, DB/log artifacts, package/resource roots, Tauri resources, and tracked hazards.
+- `.gitignore`: added `app.local.yaml`, `config.local.*`, and root `/data/`.
+- `requirements-dev.txt` and `apps/backend/pyproject.toml`: added `pytest-mock>=3` because existing backend tests require the `mocker` fixture.
+- `PROJECT_MAP.md`: added D1 policy/preflight status, packaging/data inspection, command results, remaining manual verification.
+- `ROADMAP.md`: added Phase 5-D1 status and manual acceptance requirements.
+
+### Inspection Findings
+- Tauri `bundle.resources` is empty, so no local runtime data resources are configured.
+- Tauri `bundle.externalBin` intentionally points to `binaries/research-pet-backend`.
+- The generated sidecar exe and build folders exist locally but are ignored/generated outputs; preflight warns about them and does not fail.
+- Old local machine path examples in `PROJECT_MAP.md` were sanitized to placeholders so preflight can enforce local-path detection.
+- Provider profiles persist under the user data directory and do not store API keys; API keys remain OS secure-store backed.
+
+### Verification
+- `py -3.11 scripts\release_preflight.py`: PASS, 0 failures, 7 warnings for ignored/generated local build outputs and empty Tauri resources.
+- `npx tsc --noEmit`: PASS.
+- `git diff --check`: PASS with LF-to-CRLF warnings only.
+- Backend full test with project venv: 167 passed, 60 errors; errors are missing `mocker` fixture. Added `pytest-mock>=3`, but package install was blocked by sandbox index access and escalation timed out.
+- Frontend Vitest and Vite build: blocked by esbuild `spawn EPERM`; escalated retries timed out.
+- Tauri build: blocked in `beforeBuildCommand` by the same Vite/esbuild issue; escalated retry timed out.
+- Backend sidecar PyInstaller build: PyInstaller is installed, but sandbox denied writing the generated spec file; escalated retry timed out.
+- Cargo check: sandbox denied writing target metadata; escalated retry timed out.
+
+### Remaining Manual Work
+- Install dev dependencies from `requirements-dev.txt` and rerun backend full tests.
+- Run frontend tests/build, sidecar build, Cargo check, and Tauri build outside the sandbox.
+- Execute `docs/PACKAGED_SMOKE_CHECKLIST.md` against the generated portable/package artifact.
+- Record final artifact path, data/log directory, provider persistence, package data isolation, and orphan-process results in `PROJECT_MAP.md`.
+
 > This file is a compressed memory log for Claude Code work. Update it after every task. Keep entries concise and factual.
 
 ## 2026-05-14 — Phase 5-C Hotfix: DeepSeek Structured Output Stability + Response Language Contract (IMPLEMENTED)

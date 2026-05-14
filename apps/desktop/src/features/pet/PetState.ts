@@ -1,7 +1,7 @@
 import type { PetCopywritingPack } from "./personaTypes";
 import { getPersonaCopywritingPack } from "./copywriting";
 
-export type PetMood = "idle" | "loading" | "happy" | "error";
+export type PetMood = "idle" | "loading" | "happy" | "warning" | "error";
 
 export interface PetState {
   mood: PetMood;
@@ -22,7 +22,7 @@ export function getBackendStatusMood(
   }
   if (!readyOk) {
     return {
-      mood: "error",
+      mood: "warning",
       message: cw.warningMessage,
     };
   }

@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"Default capability for Research Pet windows — external URL opening, core features","local":true,"windows":["main","pet"],"permissions":["core:default","shell:allow-open"]}}
+{"default":{"identifier":"default","description":"Default capability for Research Pet windows — external URL opening, sidecar spawn, core features","local":true,"windows":["main","pet"],"permissions":["core:default","shell:allow-open",{"identifier":"shell:allow-spawn","allow":[{"name":"binaries/research-pet-backend","sidecar":true}]}]}}

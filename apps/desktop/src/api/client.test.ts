@@ -92,4 +92,86 @@ describe("ApiClient", () => {
   it("builds archive suggestion API URLs correctly", () => {
     expect(apiUrl("/documents/abc123/archive-suggestions")).toBe("/api/documents/abc123/archive-suggestions");
   });
+
+  // ── Release-mode URL behavior ──────────────────────────────────
+
+  it("uses absolute backend origin in release mode (no Vite proxy)", () => {
+    // In packaged/prod mode, the frontend must reach the backend sidecar directly.
+    const releaseBase = getApiBaseUrl(undefined, false);
+    expect(releaseBase).toBe("http://127.0.0.1:18080/api");
+  });
+
+  it("builds health URLs with the full backend origin in release mode", () => {
+    const releaseBase = getApiBaseUrl(undefined, false);
+    // Simulate what apiUrl would produce in release mode
+    expect(`${releaseBase}/health/live`).toBe("http://127.0.0.1:18080/api/health/live");
+    expect(`${releaseBase}/health/ready`).toBe("http://127.0.0.1:18080/api/health/ready");
+    expect(`${releaseBase}/config/status`).toBe("http://127.0.0.1:18080/api/config/status");
+  });
+
+  it("dev mode uses Vite proxy path (relative /api)", () => {
+    const devBase = getApiBaseUrl(undefined, true);
+    expect(devBase).toBe("/api");
+  });
+
+  it("respects explicit VITE_API_BASE_URL override", () => {
+    const customBase = getApiBaseUrl("http://localhost:9999/api", false);
+    expect(customBase).toBe("http://localhost:9999/api");
+  });
+
+  // ── Health response type shapes ────────────────────────────────
+
+  it("HealthReadyResponse accepts nested parser diagnostics", () => {
+    // Verify that the TypeScript type allows the structured parser shape
+    // returned by the backend. This is a compile-time check validated at runtime
+    // by constructing a value that matches the expected backend response.
+    const sample: import("./client").HealthReadyResponse = {
+      status: "ready",
+      checks: {
+        data_dir: true,
+        log_dir: true,
+        raw_documents_dir: true,
+        parsed_dir: true,
+        chunks_dir: true,
+        summaries_dir: true,
+        config_dir: true,
+        parser: {
+          ok: true,
+          name: "pymupdf",
+          version: "1.24.0",
+          error_code: null,
+          message: null,
+        },
+      },
+    };
+    expect(sample.status).toBe("ready");
+    expect(sample.checks.parser.ok).toBe(true);
+    expect(sample.checks.parser.error_code).toBeNull();
+  });
+
+  it("HealthReadyResponse handles not_ready with parser failure", () => {
+    const sample: import("./client").HealthReadyResponse = {
+      status: "not_ready",
+      checks: {
+        data_dir: true,
+        log_dir: true,
+        raw_documents_dir: true,
+        parsed_dir: true,
+        chunks_dir: true,
+        summaries_dir: true,
+        config_dir: true,
+        parser: {
+          ok: false,
+          name: "pymupdf",
+          version: null,
+          error_code: "parser_import_failed",
+          message: "PyMuPDF (fitz) import failed: No module named 'fitz'",
+        },
+      },
+    };
+    expect(sample.status).toBe("not_ready");
+    expect(sample.checks.parser.ok).toBe(false);
+    expect(sample.checks.parser.error_code).toBe("parser_import_failed");
+    expect(sample.checks.parser.message).toBeTruthy();
+  });
 });
