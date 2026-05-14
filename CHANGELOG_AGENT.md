@@ -1,5 +1,34 @@
 # CHANGELOG_AGENT.md
 
+## 2026-05-14 — Phase 5-D2: Internal MVP Release Hardening
+
+### Goal
+Prepare the accepted D1 MVP for safe internal distribution and open-source-adjacent cleanup. Docs, scripts, and .gitignore hardening pass with no product behavior changes.
+
+### Changes
+- **`.gitignore`**: Added `apps/backend/tmp/` (PyInstaller build artifacts) and `open_source_release/` (temp release output).
+- **`scripts/release_preflight.py`**: Fixed scoping bug in `check_package_roots` — secret config name, data dir, and exe checks were outside the `for path` loop using a stale `path` variable from the last iteration. Moved inside the loop where they belong.
+- **`README.md`**: Complete rewrite from Phase 0 content to current MVP state. Covers installation, provider configuration, data storage locations, uninstall behavior (including keyring credential survival), developer quick start, building release packages, known limitations, and links to all project docs.
+- **`docs/TROUBLESHOOTING.md`**: New troubleshooting guide covering backend connection issues, parser readiness, provider configuration problems, sidecar startup diagnostics, API key/credential manager behavior, port conflicts, and log file locations.
+- **`docs/PACKAGED_SMOKE_CHECKLIST.md`**: Added Phase 5-D2 review note and cross-reference to TROUBLESHOOTING.md. All D1 acceptance results remain valid.
+- **`CHANGELOG_AGENT.md`**: Sanitized local machine path (`C:\Users\...\Python311` → `system-wide Python 3.11 installation`) that was flagged by release preflight.
+
+### Design Decisions
+- No product behavior changes. All changes are docs, scripts, or .gitignore.
+- `release_preflight.py` fix is a correctness bugfix (checks were silently skipped for most files).
+- README targets both end users (installation, provider config, uninstall) and developers (quick start, build, test).
+- Troubleshooting guide focuses on packaged-app issues since dev-mode issues are already covered by existing docs.
+- PACKAGED_SMOKE_CHECKLIST left intact as D1 acceptance record; D2 review note added rather than modifying existing items.
+
+### Tests / Preflight Run
+- Release preflight: PASS (0 failures, 92 expected build-artifact warnings).
+- No automated test changes — all changes are non-code docs/scripts/ignore.
+
+### Remaining Risks
+- 92 preflight warnings are all expected build artifacts in gitignored directories (target/, build/, dist/, binaries/). No action needed.
+- `apps/backend/research_pet.egg-info/` remains tracked generated metadata (known pre-existing issue, not D2 scope).
+- Automated CI for installer validation not yet implemented.
+
 ## 2026-05-14 — Phase 5-D1 Closeout: Packaging Smoke ACCEPTED
 
 ### Goal
@@ -124,7 +153,7 @@ Fix the `build_backend_sidecar.ps1` Parser preflight which failed with `File "<s
 ## 2026-05-14 - Phase 5-D1: PyInstaller Venv Python + Correct pymupdf Collection Fix (IMPLEMENTED)
 
 ### Goal
-Fix the root cause of packaged sidecar parser readiness failure: PyInstaller was using the global Python (`py -3.11` → `C:\Users\...\Python311`) which does NOT have PyMuPDF installed. Even with `--collect-all fitz`, the global Python produced warnings `skipping data collection for module 'fitz' as it is not a package` because fitz was not installed in that environment.
+Fix the root cause of packaged sidecar parser readiness failure: PyInstaller was using the global Python (`py -3.11` → system-wide Python 3.11 installation) which does NOT have PyMuPDF installed. Even with `--collect-all fitz`, the global Python produced warnings `skipping data collection for module 'fitz' as it is not a package` because fitz was not installed in that environment.
 
 ### Root Cause
 

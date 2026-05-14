@@ -833,6 +833,46 @@ Manual acceptance still required:
 - Complete `docs/PACKAGED_SMOKE_CHECKLIST.md`.
 - Record health endpoint results, provider persistence, user-data isolation, log/key safety, and orphan-process cleanup in `PROJECT_MAP.md`.
 
+### Phase 5-D2: Internal MVP Release Hardening (2026-05-14)
+
+**Goal:** Prepare the accepted D1 MVP for safe internal distribution and open-source-adjacent cleanup. No product feature changes.
+
+**Scope:**
+- README / QUICKSTART / release docs
+- Packaging checklist alignment
+- Release preflight hardening and bug fixes
+- `.gitignore` review and strengthening
+- Sample config documentation
+- Troubleshooting guide
+- Release artifact cleanup checks
+- Lightweight smoke scripts if consistent with existing structure
+
+**Implemented (2026-05-14):**
+- `.gitignore`: Added `apps/backend/tmp/` (PyInstaller build artifacts) and `open_source_release/` (temp release output).
+- `scripts/release_preflight.py`: Fixed scoping bug in `check_package_roots` — secret config, data dir, and exe checks were outside the `for path` loop.
+- `README.md`: Complete rewrite for current MVP state (installation, provider config, data storage, uninstall behavior, developer quick start, known limitations).
+- `docs/TROUBLESHOOTING.md`: New guide covering backend connection, parser readiness, provider config, sidecar startup, keyring, port conflicts, and logs.
+- `docs/PACKAGED_SMOKE_CHECKLIST.md`: D2 review note added; all D1 results remain valid.
+- `CHANGELOG_AGENT.md`: Sanitized local machine path flagged by release preflight.
+- Release preflight: PASS (0 failures, 92 expected build-artifact warnings).
+
+**Acceptance gates:**
+1. No source code behavior changes unless necessary for release preflight safety. — PASS
+2. Release preflight passes. — PASS (0 failures)
+3. Docs clearly explain: how to install, how to configure provider, where data is stored, what uninstall delete-data does, why keyring credentials may survive uninstall, how to troubleshoot backend connection / parser readiness. — PASS
+4. git diff only contains release-hardening docs/scripts/ignore changes unless explicitly justified. — PASS
+
+**Do not:**
+- Modify reading pipeline, PDF parser, provider logic, Ask This Paper
+- Modify pet persona or mini pet behavior
+- Add new product features
+- Bundle user data, API keys, local PDFs, SQLite databases, logs, or build artifacts
+
+**Remaining risks:**
+- 92 preflight warnings are all expected build artifacts in gitignored directories.
+- `apps/backend/research_pet.egg-info/` remains tracked generated metadata (pre-existing).
+- Automated CI for installer validation not yet implemented.
+
 ### Phase 5 Anti-Drift Rules
 
 Stop or ask for clarification if a task tries to:

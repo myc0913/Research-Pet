@@ -34,5 +34,11 @@ config.local.*
 .claude/settings.local.json
 /data/
 
+# PyInstaller build artifacts
+apps/backend/tmp/
+
+# Release output (temporary, should not be in source release)
+open_source_release/
+
 # No root npm package in this repo
 /package-lock.json

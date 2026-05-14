@@ -75,3 +75,9 @@ Use this checklist for Phase 5-D1 portable/internal MVP release validation.
   c. PowerShell preflight quoting bug (double-quoted here-string)
   d. PyInstaller argv scalar splatting bug
 **Known limitation**: API keys in Windows Credential Manager (service `research-pet-provider-api-key`) survive delete-data uninstall. Manual cleanup documented in `RELEASE_POLICY.md`.
+
+## Phase 5-D2 Review (2026-05-14)
+
+Checklist reviewed as part of Phase 5-D2 release hardening. All D1 acceptance results remain valid. No new smoke items added — D2 is a docs/scripts/ignore hardening pass, not a behavior change.
+
+For troubleshooting individual checklist items, see [TROUBLESHOOTING.md](TROUBLESHOOTING.md).

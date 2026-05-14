@@ -5,15 +5,15 @@
 
 ## 0. Current Status
 
-Latest status override (2026-05-14): Phase 5-D1 packaging smoke **ACCEPTED**. Manual acceptance verified: installer creates + launches packaged EXE, frontend-backend connectivity, quick reading, deep reading, Ask This Paper, uninstall-with-delete-data cleans app data and forces reconfiguration, uninstall-without-delete-data preserves config/documents. Four root causes were fixed during D1: (a) backend data dir mismatch with NSIS delete target, (b) packaged sidecar missing PyMuPDF due to wrong Python + wrong collect target, (c) PowerShell preflight quoting bug, (d) PyInstaller argv scalar splatting bug. Known limitation: OS keyring credentials may survive app-data deletion (documented in RELEASE_POLICY.md).
+Latest status override (2026-05-14): Phase 5-D1 packaging smoke **ACCEPTED**. Phase 5-D2 release hardening **IN PROGRESS** — docs, scripts, and .gitignore hardening pass with no product behavior changes.
 
 | Field | Value |
 |---|---|
 | Current Phase | Phase 5 — Pet Persona System + User Connection + Internal MVP |
-| Current Milestone | Phase 5-D1: Packaged App Connection/Readiness Bug Fix — **ACCEPTED** |
+| Current Milestone | Phase 5-D2: Internal MVP Release Hardening — **IN PROGRESS** |
 | Last Updated | 2026-05-14 |
-| Last Task | Phase 5-D1 Closeout: recorded final manual acceptance PASS for packaged smoke (install/start/connect/read/ask/uninstall-reinstall cycles), documented four root causes fixed, recorded known keyring limitation. |
-| Current Risk Level | Low: Phase 5-D1 packaging smoke passed. Remaining known limitations are OS keyring credential survival and no automated installer CI. |
+| Last Task | Phase 5-D2: Release hardening — strengthened .gitignore, fixed release_preflight.py check_package_roots scoping bug, rewrote README.md for current MVP, created TROUBLESHOOTING.md, aligned PACKAGED_SMOKE_CHECKLIST with D1 results, sanitized local path from CHANGELOG_AGENT.md. |
+| Current Risk Level | Low: Phase 5-D1 packaging smoke passed. Phase 5-D2 is a docs/scripts/ignore hardening pass with no behavior changes. |
 
 ## 1. Product Boundary Snapshot
 
@@ -836,6 +836,33 @@ Acceptance:
 - No developer panel is required for normal use
 - Failures have understandable next steps
 
+### Phase 5-D2: Internal MVP Release Hardening (2026-05-14)
+
+Goal: Prepare the accepted D1 MVP for safe internal distribution and open-source-adjacent cleanup. No product feature changes.
+
+Scope:
+- Strengthen .gitignore (added `apps/backend/tmp/` and `open_source_release/`)
+- Fixed `release_preflight.py` scoping bug in `check_package_roots` (stale `path` variable outside loop)
+- Rewrote `README.md` from Phase 0 content to current MVP state (installation, provider config, data storage, uninstall, known limitations, troubleshooting)
+- Created `docs/TROUBLESHOOTING.md` (backend connection, parser readiness, provider config, sidecar startup, keyring, port conflicts, logs)
+- Reviewed and aligned `docs/PACKAGED_SMOKE_CHECKLIST.md` with D1 acceptance results
+- Sanitized local machine path from `CHANGELOG_AGENT.md`
+- Release preflight passes with 0 failures (92 expected build-artifact warnings)
+
+Files changed:
+- `.gitignore` — added `apps/backend/tmp/` and `open_source_release/`
+- `scripts/release_preflight.py` — fixed check_package_roots scoping bug
+- `README.md` — complete rewrite for current MVP
+- `docs/TROUBLESHOOTING.md` — new troubleshooting guide
+- `docs/PACKAGED_SMOKE_CHECKLIST.md` — D2 review note added
+- `CHANGELOG_AGENT.md` — sanitized local path
+
+Do not:
+- Modify reading pipeline, PDF parser, provider logic, Ask This Paper
+- Modify pet persona or mini pet behavior
+- Add new product features
+- Bundle user data, API keys, local PDFs, SQLite databases, logs, or build artifacts
+
 ### Phase 5 Anti-Drift Rules
 
 Stop or ask for clarification if a task tries to:
@@ -1560,6 +1587,7 @@ Manual verification still required:
 
 ## 12. Known Limitations
 
+- Phase 5-D2 release hardening **IN PROGRESS** (2026-05-14). Docs/scripts/ignore hardening pass. No product behavior changes. Release preflight passes (0 failures). README, TROUBLESHOOTING, PACKAGED_SMOKE_CHECKLIST all updated for current MVP.
 - Phase 5-D1 packaged smoke **ACCEPTED** (2026-05-14). Manual acceptance: installer EXE launch, frontend-backend connectivity, quick/deep reading, Ask This Paper, uninstall-with-delete-data (clean slate), uninstall-without-delete-data (preserves config + documents). Four root causes fixed: backend data dir mismatch with NSIS delete target, packaged sidecar missing PyMuPDF, PowerShell preflight quoting, PyInstaller argv scalar splatting.
 - **Known limitation — OS keyring credentials survive app-data deletion**: NSIS uninstaller cannot delete Windows Credential Manager entries. Provider API keys stored via Tauri keyring plugin survive uninstall even when "delete app data" is checked. Manual cleanup instructions documented in `docs/RELEASE_POLICY.md`.
 - Backend full tests need a local unrestricted rerun after installing the newly recorded `pytest-mock>=3` dev dependency.

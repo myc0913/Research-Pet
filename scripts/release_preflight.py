@@ -300,13 +300,13 @@ def check_package_roots(findings: list[Finding], warnings: list[Finding]) -> Non
                 findings.append(Finding("FAIL", path, "PDF found in package/resource path"))
             if lower_suffix in RUNTIME_SUFFIXES:
                 findings.append(Finding("FAIL", path, "DB/log artifact found in package/resource path"))
-        if path.name in SECRET_CONFIG_NAMES or any(pattern.match(path.name) for pattern in LOCAL_CONFIG_PATTERNS):
-            if path.name in {".env.example", ".env.template"}:
-                continue
-            findings.append(Finding("FAIL", path, "secret/config file found in package/resource path"))
+            if path.name in SECRET_CONFIG_NAMES or any(pattern.match(path.name) for pattern in LOCAL_CONFIG_PATTERNS):
+                if path.name in {".env.example", ".env.template"}:
+                    continue
+                findings.append(Finding("FAIL", path, "secret/config file found in package/resource path"))
             if path_has_data_parts(path.relative_to(abs_root)):
                 findings.append(Finding("FAIL", path, "data/runtime directory found in package/resource path"))
-            if path.suffix.lower() == ".exe":
+            if lower_suffix == ".exe":
                 if path.parent == ROOT / "apps/desktop/src-tauri/binaries" and ALLOWED_SIDECAR_RE.match(path.name):
                     warnings.append(Finding("WARN", path, "generated backend sidecar is present for local packaging; verify it remains ignored"))
                 else:
