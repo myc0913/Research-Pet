@@ -1,0 +1,23 @@
+# Default owner
+* @myc0913
+
+# Public-facing and governance docs
+/README.md @myc0913
+/LICENSE @myc0913
+/SECURITY.md @myc0913
+/CONTRIBUTING.md @myc0913
+/GOVERNANCE.md @myc0913
+/ROADMAP.md @myc0913
+/PROJECT_MAP.md @myc0913
+/ARCHITECTURE.md @myc0913
+/QUALITY_GATES.md @myc0913
+/CONFIG_REGISTRY.md @myc0913
+
+# GitHub config and release docs
+/.github/ @myc0913
+/docs/ @myc0913
+
+# Core app
+/apps/backend/ @myc0913
+/apps/desktop/ @myc0913
+/scripts/ @myc0913
