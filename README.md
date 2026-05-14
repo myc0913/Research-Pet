@@ -2,6 +2,31 @@
 
 > A desktop research reading companion. Import PDFs, read papers with evidence-grounded AI reports, and ask questions with cited answers — all running locally with your own LLM provider.
 
+## 下载安装
+
+当前版本主要面向 **Windows 用户**。
+
+👉 **[下载最新版 Research Pet](https://github.com/myc0913/research-pet/releases/latest)**
+
+进入下载页面后，请在 **Assets** 区域下载 Windows 安装包或便携版程序。
+
+推荐下载：
+
+- `Research Pet Setup.exe`：推荐给普通用户，双击后按提示安装
+
+如果你只是想使用 Research Pet：
+
+- 不需要点击绿色的 **Code** 按钮
+- 不需要下载源码压缩包
+- 不需要安装 Python
+- 不需要安装 Node.js
+- 不需要使用命令行
+
+下载后双击运行即可。首次启动后，请在应用内配置你的 LLM Provider API Key（推荐使用快速配置选项的longcat，免费额度多），然后导入 PDF 开始使用。
+
+> 如果你看到的是源码文件列表，而不是安装包下载页面，请点击仓库右侧或页面中的 **Releases**，进入最新版本后在 **Assets** 区域下载安装包。
+
+
 ## 项目缘起
 
 Research Pet 是一个个人项目，也是一场突发 idea 的实践。
