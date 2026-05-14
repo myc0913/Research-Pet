@@ -5,15 +5,39 @@
 
 ## 0. Current Status
 
-Latest status override (2026-05-14): Phase 5-D1 packaging smoke **ACCEPTED**. Phase 5-D2 release hardening **IN PROGRESS** — docs, scripts, and .gitignore hardening pass with no product behavior changes.
+Latest status override (2026-05-14): Phase 5-D2 release hardening **ACCEPTED**. Open-source preparation complete — LICENSE (Apache 2.0), docs/PRIVACY.md, SECURITY.md, GitHub issue templates added. release_preflight passes (0 failures). No product behavior changes.
 
 | Field | Value |
 |---|---|
 | Current Phase | Phase 5 — Pet Persona System + User Connection + Internal MVP |
-| Current Milestone | Phase 5-D2: Internal MVP Release Hardening — **IN PROGRESS** |
+| Current Milestone | Phase 5-D2: Internal MVP Release Hardening — **COMPLETE** |
 | Last Updated | 2026-05-14 |
-| Last Task | Phase 5-D2: Release hardening — strengthened .gitignore, fixed release_preflight.py check_package_roots scoping bug, rewrote README.md for current MVP, created TROUBLESHOOTING.md, aligned PACKAGED_SMOKE_CHECKLIST with D1 results, sanitized local path from CHANGELOG_AGENT.md. |
-| Current Risk Level | Low: Phase 5-D1 packaging smoke passed. Phase 5-D2 is a docs/scripts/ignore hardening pass with no behavior changes. |
+| Last Task | Phase 5-D2: Open-source release preparation — added LICENSE (Apache 2.0), docs/PRIVACY.md, SECURITY.md, .github/ISSUE_TEMPLATE/ (bug report, feature request, config). Fixed local path leak in CHANGELOG_AGENT.md. Verified .gitignore coverage. release_preflight PASS (0 failures, 92 expected warnings). No product behavior changes. |
+| Current Risk Level | Low: All release hardening tasks complete. Preflight clean. Ready for GitHub publication. |
+
+### 0.1 Documentation Governance Status
+
+**Transition active (2026-05-14):** The project documentation system is undergoing governance reform per the audit at `docs/retrospectives/DOCS_AUDIT_2026-05.md`.
+
+**Current state:**
+- This file (`PROJECT_MAP.md`) is ~2000 lines and transitioning from combined "code map + implementation journal" to "current-state index only." Historical implementation detail will be extracted to `docs/retrospectives/` in Phase 5-E1-2.
+- `CHANGELOG_AGENT.md` is ~3500 lines and will be compacted in Phase 5-E1-1.
+- `ARCHITECTURE.md` is ~870 lines; domain playbooks will be extracted in Phase 5-E1-3 through E1-6.
+- `AGENTS.md` now serves as the cross-agent bootstrap with reading routes.
+- `CLAUDE.md` is now Claude Code-specific and references `AGENTS.md`.
+- `docs/DOCS_INDEX.md` provides a full file ownership, load policy, and safety index.
+
+**For agents reading this file:** Focus on §0-§2 (status, product boundary, repository layout) for orientation. Later sections (§3+) contain detailed implementation records that will be archived. Skim by section header unless you need specific implementation history.
+
+**Next migration steps:**
+1. E1-1: Compact `CHANGELOG_AGENT.md` (target <200 lines, archive Phase 0-4 to retrospectives)
+2. E1-2: Split `PROJECT_MAP.md` (extract implementation journal, target <500 lines)
+3. E1-3: Extract pet persona playbook from `ARCHITECTURE.md` §9A
+4. E1-4: Extract structured output playbook from `ARCHITECTURE.md` §12-§13
+5. E1-5: Create release playbook
+6. E1-6: Slim `ARCHITECTURE.md` to <500 lines
+7. E2: Deduplicate contracts and archive stale content
+8. E3: Update agent skills, prompts, preflight, .gitignore
 
 ## 1. Product Boundary Snapshot
 
@@ -99,7 +123,9 @@ Update this section after scaffolding.
 ├── scripts/
 │   └── build_backend_sidecar.ps1    # builds PyInstaller backend sidecar for Windows/Tauri
 ├── CLAUDE.md
-├── README.md                      # reviewer quickstart and smoke commands
+├── README.md                      # user-facing overview + install + known limitations
+├── LICENSE                        # Apache 2.0
+├── SECURITY.md                    # security policy + vulnerability reporting
 ├── requirements.txt               # backend runtime install set
 ├── requirements-dev.txt           # backend test/dev install set
 ├── PROJECT_BASELINE.md
@@ -108,7 +134,12 @@ Update this section after scaffolding.
 ├── ARCHITECTURE.md
 ├── CONFIG_REGISTRY.md
 ├── QUALITY_GATES.md
-└── CHANGELOG_AGENT.md
+├── CHANGELOG_AGENT.md
+└── .github/
+    └── ISSUE_TEMPLATE/
+        ├── config.yml             # issue template chooser config
+        ├── bug_report.md          # bug report template
+        └── feature_request.md     # feature request template
 ```
 
 ## 3. Backend Module Map

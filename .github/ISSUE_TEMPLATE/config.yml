@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security Vulnerability
+    url: https://github.com/myc0913/research-pet/security/advisories/new
+    about: Report a security vulnerability privately.
+  - name: Documentation
+    url: https://github.com/myc0913/research-pet/blob/main/README.md
+    about: Read the README and project documentation first.

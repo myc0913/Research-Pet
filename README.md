@@ -126,8 +126,11 @@ py -3.11 scripts\release_preflight.py
 | [PROJECT_MAP.md](PROJECT_MAP.md) | Current code structure and known limitations |
 | [QUALITY_GATES.md](QUALITY_GATES.md) | Test gates and acceptance criteria |
 | [docs/RELEASE_POLICY.md](docs/RELEASE_POLICY.md) | Release artifact policy, data directory, uninstall behavior |
+| [docs/PRIVACY.md](docs/PRIVACY.md) | Privacy policy and data handling |
 | [docs/PACKAGED_SMOKE_CHECKLIST.md](docs/PACKAGED_SMOKE_CHECKLIST.md) | Packaged app validation checklist |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Common issues and solutions |
+| [LICENSE](LICENSE) | Apache 2.0 |
+| [SECURITY.md](SECURITY.md) | Security policy and vulnerability reporting |
 
 ## Known Limitations
 
@@ -139,3 +142,9 @@ py -3.11 scripts\release_preflight.py
 - **Parser handles text-based PDFs.** Scanned/image PDFs without OCR text layer will produce empty or minimal extraction.
 - **No custom data-directory migration** is implemented. The data directory is fixed to the OS default.
 - **Table/figure/layout-aware extraction** is not yet implemented. Chunking is page-aware.
+
+## License
+
+Research Pet is open source under the [Apache 2.0 License](LICENSE).
+
+Built-in pet visual assets (under `apps/desktop/src/assets/pet/`) are original or placeholder works distributed under the same license. Do not copy or closely imitate existing IP mascots when contributing assets.

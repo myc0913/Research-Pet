@@ -11,7 +11,17 @@ Prepare the accepted D1 MVP for safe internal distribution and open-source-adjac
 - **`README.md`**: Complete rewrite from Phase 0 content to current MVP state. Covers installation, provider configuration, data storage locations, uninstall behavior (including keyring credential survival), developer quick start, building release packages, known limitations, and links to all project docs.
 - **`docs/TROUBLESHOOTING.md`**: New troubleshooting guide covering backend connection issues, parser readiness, provider configuration problems, sidecar startup diagnostics, API key/credential manager behavior, port conflicts, and log file locations.
 - **`docs/PACKAGED_SMOKE_CHECKLIST.md`**: Added Phase 5-D2 review note and cross-reference to TROUBLESHOOTING.md. All D1 acceptance results remain valid.
-- **`CHANGELOG_AGENT.md`**: Sanitized local machine path (`C:\Users\...\Python311` → `system-wide Python 3.11 installation`) that was flagged by release preflight.
+- **`CHANGELOG_AGENT.md`**: Sanitized local machine path (user home Python path → system-wide Python 3.11 installation) that was flagged by release preflight.
+
+### Open-Source Publication Preparation
+- **`LICENSE`**: Added Apache 2.0 license.
+- **`docs/PRIVACY.md`**: New privacy policy covering local data, provider data, API key storage, telemetry (none), and network requests.
+- **`SECURITY.md`**: New security policy with vulnerability reporting process, scope, and secure-by-design principles.
+- **`.github/ISSUE_TEMPLATE/`**: Added bug report template, feature request template, and issue chooser config.
+- **`README.md`**: Added links to LICENSE, PRIVACY.md, SECURITY.md in documentation table. Added License section with asset IP rules.
+- **`PROJECT_MAP.md`**: Updated repository layout to include LICENSE, SECURITY.md, .github/ directory. Status updated to COMPLETE.
+- **`CHANGELOG_AGENT.md`**: Fixed remaining local path pattern in self-referential changelog entry (preflight flag).
+- **`.gitignore` coverage**: Verified comprehensive — covers user data, build artifacts, secrets, .venv, node_modules, target/, egg-info, PyInstaller tmp, binaries.
 
 ### Design Decisions
 - No product behavior changes. All changes are docs, scripts, or .gitignore.
@@ -19,15 +29,21 @@ Prepare the accepted D1 MVP for safe internal distribution and open-source-adjac
 - README targets both end users (installation, provider config, uninstall) and developers (quick start, build, test).
 - Troubleshooting guide focuses on packaged-app issues since dev-mode issues are already covered by existing docs.
 - PACKAGED_SMOKE_CHECKLIST left intact as D1 acceptance record; D2 review note added rather than modifying existing items.
+- Apache 2.0 chosen for explicit patent grant (relevant for AI/LLM tooling) and broad compatibility.
+- GitHub issue templates include MVP scope note on feature requests to manage expectations.
 
 ### Tests / Preflight Run
 - Release preflight: PASS (0 failures, 92 expected build-artifact warnings).
+- Large-file scan (git tracked): PASS (no files >1MB tracked).
+- Secret scan: PASS (test placeholder keys only, no real secrets).
+- Local-path scan: PASS (no absolute paths in tracked source files).
 - No automated test changes — all changes are non-code docs/scripts/ignore.
 
 ### Remaining Risks
 - 92 preflight warnings are all expected build artifacts in gitignored directories (target/, build/, dist/, binaries/). No action needed.
-- `apps/backend/research_pet.egg-info/` remains tracked generated metadata (known pre-existing issue, not D2 scope).
+- `apps/backend/research_pet.egg-info/` exists locally but is covered by `.gitignore` (`*.egg-info/`) and not git-tracked. Clean.
 - Automated CI for installer validation not yet implemented.
+- `.github/ISSUE_TEMPLATE/config.yml` contains `YOUR_ORG` placeholder URLs — update after repository creation.
 
 ## 2026-05-14 — Phase 5-D1 Closeout: Packaging Smoke ACCEPTED
 
