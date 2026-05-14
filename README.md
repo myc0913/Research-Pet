@@ -76,6 +76,20 @@ Research Pet 后续会围绕以下方向继续演进：
 
 一句话来说，Research Pet 想做的不是“替你完成科研”，而是先成为一只真的能陪你读论文、帮你留下证据、慢慢积累知识的小企鹅。
 
+## Star History
+
+如果你对这个项目感兴趣，欢迎点一个 Star。有更好的建议可以直接联系rex_yc@qq.com。
+
+<p align="center">
+  <a href="https://www.star-history.com/#myc0913/research-pet&Date">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=myc0913/research-pet&type=Date&theme=dark" />
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=myc0913/research-pet&type=Date" />
+      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=myc0913/research-pet&type=Date" />
+    </picture>
+  </a>
+</p>
+
 ## For Users
 
 ### Installation
