@@ -1,6 +1,53 @@
 # Research Pet / 咕咕科研助手
 
-A desktop research reading companion. Import PDFs, read papers with evidence-grounded AI reports, and ask questions with cited answers — all running locally with your own LLM provider.
+> A desktop research reading companion. Import PDFs, read papers with evidence-grounded AI reports, and ask questions with cited answers — all running locally with your own LLM provider.
+
+## 项目缘起
+
+Research Pet 是一个个人项目，也是一场突发 idea 的实践。
+
+这个项目最初来自一个很朴素的想法：科研阅读并不总是高光时刻。更多时候，它是反复打开 PDF、整理笔记、切换工具、读到走神，然后第二天又忘记昨天到底读了什么。
+
+既然现在已经有越来越多 AI 工具可以参与写代码、读文本、整理信息，那么能不能把“读论文”这件事做成一个更有陪伴感的桌面工作流？
+
+于是就有了 Research Pet：你把论文“投喂”给一只桌面小企鹅（也可以是你喜欢的任何东西），它帮你解析、阅读、总结、追问和归档；你仍然负责判断、理解和研究决策，但不再需要一个人面对一堆冷冰冰的 PDF。
+
+Research Pet 不是普通 PDF 阅读器，也不是简单的“上传论文然后总结”的 AI Demo。它更像是一个本地优先的科研桌面伙伴：既有轻量的桌面宠物形态，也有完整的论文阅读工作台；既强调使用体验，也强调证据追踪、可验证输出和长期知识沉淀。
+
+当前阶段的目标很克制：先把“导入一篇论文 → 生成可信阅读结果 → 基于证据追问 → 归档到项目”这条主线做稳。复杂 Agent、跨论文知识库、写作辅助、插件化能力和更完整的自动化工作流，都会在基础阅读体验可靠之后再逐步推进。
+
+## 关于这个项目的开发方式
+
+Research Pet 目前不是成熟商业产品，也不是团队工程，而是一个个人开源实验。
+
+这个项目几乎全程采用 agentic coding 的方式推进：从桌面端脚手架、后端 API、PDF 导入、LLM 输出修复、桌面宠物窗口、打包问题，到文档治理和开源发布准备，大部分实现都由 AI coding agent 辅助完成。
+
+截至当前阶段，约 90% 的代码实现与文档修补由 DeepSeek 参与完成，由codex进行系统性困难问题的修复。人工主要负责：
+
+- 产品方向判断
+- 功能边界收敛
+- 任务拆解与 prompt 约束
+- 阶段验收与人工测试
+- 代码审查与风险判断
+- 文档治理与开源发布把关
+
+因此，Research Pet 同时也是一次对 agentic coding 工作流的实践：它试图验证，一个个人开发者能否通过高约束 prompt、阶段化任务、测试 gate、人工验收和持续文档治理，把一个突发想法逐步推进成可以运行、可以安装、可以开源的桌面应用。
+
+这个 README 中描述的功能以当前仓库实现和发布版本为准。后续构想部分代表开发方向，不代表当前版本已经全部完成。
+
+## 后续开发构想
+
+Research Pet 后续会围绕以下方向继续演进：
+
+- **更稳定的论文阅读体验**：改进 PDF 解析、表格/图片理解、OCR fallback、长文献分段阅读和证据覆盖率。
+- **更可信的回答与报告**：继续强化 Evidence Layer，让关键结论能追溯到原文页码、段落、表格或图注，减少无依据的模型发挥。
+- **项目级知识沉淀**：从单篇论文阅读扩展到项目级文献库，支持跨论文检索、项目回顾、研究方向整理和轻量 synthesis。
+- **可复用的阅读 Skill**：让系统逐步沉淀“如何读某类论文”的阅读策略，而不是只保存单篇总结。
+- **更完整的桌面宠物体验**：完善悬浮宠物、任务状态反馈、新手引导、错误提示和 persona / skin 扩展，让它真正成为日常科研入口。
+- **更开放的科研工作流**：在核心阅读链路稳定后，再探索 MCP、外部检索、引用管理、写作辅助和社区扩展能力。
+- **更系统的 agentic coding 实践记录**：继续保留阶段计划、测试结果、人工验收和失败修复记录，让这个项目本身也成为一个 AI 辅助软件开发的可复盘样本。
+
+一句话来说，Research Pet 想做的不是“替你完成科研”，而是先成为一只真的能陪你读论文、帮你留下证据、慢慢积累知识的小企鹅。
 
 ## For Users
 
@@ -9,6 +56,7 @@ A desktop research reading companion. Import PDFs, read papers with evidence-gro
 Download the latest Windows portable package or installer from the release page. Run `Research Pet.exe` to start.
 
 The app opens two windows:
+
 - **Main research workspace** (1024x720) — document library, reading, Q&A, settings
 - **Mini floating pet** (desktop companion) — mascot only; double-click to open main, right-click tray to show/hide/exit
 
@@ -24,7 +72,21 @@ Research Pet needs an LLM provider to generate summaries, reports, and answers. 
 4. Click **Test Connection** to verify.
 5. Return to Documents to start reading.
 
-Supported providers: any OpenAI-compatible API (OpenAI, DeepSeek, LongCat, custom endpoints).
+Supported providers: any OpenAI-compatible API, including OpenAI, DeepSeek, LongCat, and custom endpoints.
+
+### Basic Workflow
+
+A typical reading workflow looks like this:
+
+1. Open Research Pet.
+2. Configure an LLM provider.
+3. Import or drag in a PDF.
+4. Let Research Pet parse the document.
+5. Generate a quick summary or deep reading report.
+6. Ask questions about the current paper.
+7. Archive the paper into a project when needed.
+
+The current release focuses on single-paper reading. Cross-paper synthesis, global library RAG, and writing assistance are planned as future work.
 
 ### Data Storage
 
@@ -37,6 +99,18 @@ All user data lives under your OS user data directory, **not** inside the app in
 | Linux | `~/.local/share/com.researchpet.app` |
 
 This includes imported PDFs, parsed text, summaries, reports, projects, provider profiles, and logs.
+
+### Privacy Notes
+
+Research Pet is local-first by design.
+
+- Imported PDFs are stored locally.
+- Parsed text, summaries, reports, projects, and logs are stored locally.
+- API keys are stored through the OS credential manager where supported.
+- The app only sends document content to the LLM provider you configure when you explicitly run reading, summary, or Q&A features.
+- Research Pet does not provide a hosted backend service in the current release.
+
+Please review your selected LLM provider's own privacy and data retention policy before sending sensitive documents.
 
 ### Uninstall Behavior
 
@@ -116,6 +190,28 @@ Before sharing a release, run the safety preflight:
 py -3.11 scripts\release_preflight.py
 ```
 
+### Development Principles
+
+Research Pet is intentionally built around a small, testable desktop MVP. Please keep contributions aligned with the current product boundary.
+
+Prefer:
+
+- local-first behavior
+- evidence-grounded reading outputs
+- explicit schema validation
+- friendly user-facing errors
+- small, reviewable changes
+- tests and smoke checks for user-visible behavior
+- documentation updates when behavior changes
+
+Avoid:
+
+- introducing large frameworks for small features
+- exposing provider diagnostics directly in the main user flow
+- adding cloud services without clear opt-in
+- claiming that unsupported future features already work
+- copying or closely imitating existing IP mascots or visual assets
+
 ## Documentation
 
 | File | Purpose |
@@ -134,17 +230,20 @@ py -3.11 scripts\release_preflight.py
 
 ## Known Limitations
 
+- **Personal experimental project.** Research Pet is still an early-stage personal open-source project, not a polished commercial product.
 - **Single-paper reading only.** No cross-paper synthesis or global library RAG in this release.
-- **Windows-first.** macOS and Linux packaging is not yet validated.
+- **Windows-first.** macOS and Linux packaging are not yet validated.
 - **zh-CN output only.** English language selection is not yet exposed.
-- **API keys survive delete-data uninstall** due to OS credential store isolation. Manual cleanup documented above.
+- **API keys survive delete-data uninstall** due to OS credential store isolation. Manual cleanup is documented above.
 - **Keyring requires Tauri runtime.** In browser dev mode, API keys use transient in-memory fallback.
 - **Parser handles text-based PDFs.** Scanned/image PDFs without OCR text layer will produce empty or minimal extraction.
 - **No custom data-directory migration** is implemented. The data directory is fixed to the OS default.
-- **Table/figure/layout-aware extraction** is not yet implemented. Chunking is page-aware.
+- **Table/figure/layout-aware extraction** is not yet fully implemented. Chunking is primarily page-aware in the current release.
+- **LLM output quality depends on the configured provider.** Some providers may return unstable structured output, incomplete JSON, or weaker evidence-grounded answers.
+- **Future roadmap is not a current feature guarantee.** Project-level synthesis, Skill, MCP, writing assistance, and richer pet interactions are planned directions, not all available in the current release.
 
 ## License
 
 Research Pet is open source under the [Apache 2.0 License](LICENSE).
 
-Built-in pet visual assets (under `apps/desktop/src/assets/pet/`) are original or placeholder works distributed under the same license. Do not copy or closely imitate existing IP mascots when contributing assets.
+Built-in pet visual assets under `apps/desktop/src/assets/pet/` are original or placeholder works distributed under the same license unless otherwise stated. Do not copy or closely imitate existing IP mascots when contributing assets.
