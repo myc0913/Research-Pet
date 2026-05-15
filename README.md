@@ -80,15 +80,13 @@ Research Pet 后续会围绕以下方向继续演进：
 
 如果你对这个项目感兴趣，欢迎点一个 Star。有更好的建议可以直接联系rex_yc@qq.com。
 
-<p align="center">
-  <a href="https://www.star-history.com/#myc0913/research-pet&Date">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=myc0913/research-pet&type=Date&theme=dark" />
-      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=myc0913/research-pet&type=Date" />
-      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=myc0913/research-pet&type=Date" />
-    </picture>
-  </a>
-</p>
+<a href="https://www.star-history.com/?type=date&repos=myc0913%2Fresearch-pet">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=myc0913/research-pet&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=myc0913/research-pet&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=myc0913/research-pet&type=date&legend=top-left" />
+ </picture>
+</a>
 
 ## For Users
 
